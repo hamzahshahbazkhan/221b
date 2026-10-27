@@ -1,0 +1,25 @@
+[Unit]
+Description=221B Watson Telegram bot
+Wants=network-online.target
+After=network-online.target watsond.service
+Requires=watsond.service
+
+[Service]
+Type=simple
+User=dpr
+Group=users
+WorkingDirectory=/srv/221B
+EnvironmentFile=/srv/221B/.env
+ExecStart=/srv/221B/.venv/bin/python -m control.watsonbot.bot
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=15s
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,32 @@
+[Unit]
+Description=221B Watson control daemon
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=dpr
+Group=users
+SupplementaryGroups=nobody
+WorkingDirectory=/srv/221B
+EnvironmentFile=/srv/221B/.env
+ExecStart=/srv/221B/.venv/bin/uvicorn control.watsond.app.main:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+
+# The daemon needs to read the repository and Docker socket, and write only
+# its local SQLite directory. Docker itself owns the application data mounts.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+# Docker Compose may be installed as a per-user CLI plugin under /home/dpr.
+# Allow read-only access so the plugin can be discovered; no home writes are
+# permitted by this unit.
+ProtectHome=read-only
+ReadWritePaths=/srv/221B/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

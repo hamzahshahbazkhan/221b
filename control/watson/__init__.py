@@ -1,0 +1,1 @@
+"""Watson command-line client."""
