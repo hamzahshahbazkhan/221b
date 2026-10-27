@@ -332,6 +332,18 @@ Actors should be `cli`, `telegram`, and later `assistant`/`alerts`. The legacy
 
 ### 6.7 Observability
 
+The observability endpoints and JSON log config take effect after the updated
+unit is installed and restarted:
+
+```bash
+sudo install -m 644 deploy/systemd/watsond.service \
+  /etc/systemd/system/watsond.service
+sudo systemctl daemon-reload
+sudo systemctl restart watsond.service
+```
+
+Then:
+
 ```bash
 curl -fsS http://127.0.0.1:8765/version
 curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
