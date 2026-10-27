@@ -15,6 +15,7 @@ A private, reproducible, single-node homelab that is operated from a phone or a 
 | [Architecture](docs/architecture.md) | Complete system design: access, control, services, apps, AI, data, security, operations, recovery |
 | [Build & Operations Guide](docs/guide.md) | Canonical end-to-end build, run, verify, and rebuild guide |
 | [Build Log](docs/221B-build-log.md) | Human record of what was built, what broke, and what remains |
+| [AGENTS.md](AGENTS.md) | Working agreement for coding agents and contributors |
 
 Markdown is the canonical format. Legacy HTML drafts are kept out of the public
 tree and are not extended.

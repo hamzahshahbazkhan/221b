@@ -444,3 +444,13 @@ log limits apply when containers are next recreated. The new `/version` and
 - The runbook remains public-safe: it uses placeholders for the Serve hostname
   and server address.
 - No client code, service, or dependency was added.
+
+## Working agreement (2026-10-27)
+
+- Added `AGENTS.md` as the repository's working agreement for coding agents and
+  contributors.
+- Made reproducible documentation part of the definition of done.
+- Captured the non-negotiables: private-by-default access, no secrets or real
+  internal names, least privilege, manifest as source of truth, and small
+  scoped changes.
+- Added a standard runbook shape and a pre-completion checklist.
