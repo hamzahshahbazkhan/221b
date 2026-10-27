@@ -36,6 +36,16 @@ make doctor
 make health
 ```
 
+After pulling code changes:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart watsond.service watsonbot.service
+```
+
+`systemctl enable --now` does not restart an already-active unit. Use
+`restart` when deploying new code.
+
 ## Upgrading a v1 host
 
 The control plane moved from `apps/` to `control/`. The running v1 host keeps
