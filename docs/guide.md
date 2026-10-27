@@ -123,6 +123,7 @@ WATSON_CLI_TOKEN=<long-random-secret>
 WATSON_TELEGRAM_TOKEN=<different-long-random-secret>
 WATSON_DB_PATH=/srv/221B-data/watsond/watsond.db
 WATSOND_URL=http://127.0.0.1:8765
+WATSON_TIMEOUT_SECONDS=120
 TELEGRAM_BOT_TOKEN=<from-botfather>
 TELEGRAM_ALLOWED_USER_IDS=<your-telegram-user-id>
 ```
