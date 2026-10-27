@@ -1,0 +1,50 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+**/*.env
+!**/*.env.example
+
+# Runtime state and large data
+data/
+/nextcloud/
+backups/
+**/pgdata/
+**/uploads/
+**/library/
+*.log
+*.sqlite
+*.db
+
+# Worktrees and agent scratch space
+/worktrees/
+
+# Local-only/legacy files that must never enter the public repo
+/chat.md
+/test
+/homelab-guide.html
+/docs/221B-guide.html
+docs/private/
+/secrets/
+
+# Temporary compatibility symlinks for the running host. The tracked code
+# lives under control/. These are recreated only on the existing host until
+# its installed systemd units are refreshed.
+/apps/watson
+/apps/watsond
+/apps/watsonbot
+
+# Python and build noise
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+node_modules/
+.DS_Store
