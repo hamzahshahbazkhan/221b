@@ -741,7 +741,7 @@ tailscale serve status
 | Documentation | ✅ This guide and architecture are the new canon |
 | Manifest and bootstrap | ✅ Manifest-driven Makefile, preflight, health checks |
 | Tests and CI | ✅ 20 tests; GitHub Actions workflow added, first remote run pending |
-| Observability | ✅ JSON logs, metrics, `/version`, disk report, retention templates |
+| Observability | ✅ Code and templates ready; reinstall/restart and journald install pending |
 | Journal retention | 🚧 Template checked in; install and vacuum on the host |
 | App platform | 💡 Not started |
 | Homepage | 💡 Not started |

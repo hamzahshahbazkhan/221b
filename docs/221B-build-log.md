@@ -424,4 +424,6 @@ non-secret `.env`. The first remote run is pending a GitHub remote.
 
 The journald drop-in is not installed on the live host yet. Current journal
 usage is about 3.9 GB; install the drop-in and vacuum when convenient. Compose
-log limits apply when containers are next recreated.
+log limits apply when containers are next recreated. The new `/version` and
+`/metrics` endpoints and JSON logging require reinstalling and restarting
+`watsond.service`.

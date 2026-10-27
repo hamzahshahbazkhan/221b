@@ -900,7 +900,7 @@ Rules:
 | H3 | ✅ Commit outstanding work and reconcile docs/build log | Clean tree, executable docs |
 | H4 | ✅ Watson safety: timeouts, two-step stop, token validation, remove fallback, audit perms, disable docs | Safe daily operation |
 | H5 | ✅ Tests + CI: 17 unit tests and GitHub Actions compose/manifest validation | Public repo credibility |
-| H6 | ✅ Watson observability: metrics, JSON logs, disk report, version, retention templates | See failures |
+| H6 | ✅ Watson observability code + templates; reinstall/restart and journald install pending | See failures |
 | H7 | CLI packaging and remote install | Use from other machines |
 | H8 | Monitoring stack | Host visibility |
 | H9 | Alerts | Phone notifications |
