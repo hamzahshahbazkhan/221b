@@ -10,18 +10,12 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .manifest import ManifestError, stack_paths
+
 
 ROOT = Path(os.environ.get("WATSON_ROOT", "/srv/221B"))
-
-# These names are the only stacks watsond is allowed to touch.
-STACKS: dict[str, Path] = {
-    "nextcloud": ROOT / "core/nextcloud/docker-compose.yml",
-    "immich": ROOT / "core/immich/docker-compose.yml",
-    "memos": ROOT / "core/memos/docker-compose.yml",
-    "kavita": ROOT / "modules/kavita/docker-compose.yml",
-    "local_ai": ROOT / "modules/local_ai/docker-compose.yml",
-}
-STACK_LOCKS = {name: threading.Lock() for name in STACKS}
+STACK_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
 
 
 class UnknownServiceError(ValueError):
@@ -32,9 +26,21 @@ class ComposeError(RuntimeError):
     """Raised when a fixed Compose command fails."""
 
 
+def _stacks() -> dict[str, Path]:
+    try:
+        return stack_paths()
+    except ManifestError as exc:
+        raise ComposeError(str(exc)) from exc
+
+
+def _lock_for(name: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return STACK_LOCKS.setdefault(name, threading.Lock())
+
+
 def _compose_args(name: str, *args: str) -> list[str]:
     try:
-        compose_file = STACKS[name]
+        compose_file = _stacks()[name]
     except KeyError as exc:
         raise UnknownServiceError(name) from exc
 
@@ -76,11 +82,23 @@ def _run(name: str, *args: str) -> str:
 
 
 def list_services() -> dict[str, list[dict[str, Any]]]:
-    """Return Compose's status for every allowlisted stack."""
+    """Return Compose's status for every stack in the manifest."""
 
     result: dict[str, list[dict[str, Any]]] = {}
-    for name in STACKS:
-        result[name] = _status_rows(name)
+    for name in _stacks():
+        try:
+            result[name] = _status_rows(name)
+        except ComposeError as exc:
+            # Keep one broken or not-yet-cloned stack from hiding the others.
+            result[name] = [
+                {
+                    "name": "",
+                    "service": name,
+                    "state": "unavailable",
+                    "status": str(exc),
+                    "health": "",
+                }
+            ]
     return result
 
 
@@ -133,11 +151,11 @@ def _wait_for_state(name: str, desired: str, timeout: int = 45) -> None:
 def change_service(name: str, action: str) -> str:
     """Run one fixed lifecycle action on one allowlisted stack."""
 
-    if name not in STACKS:
+    if name not in _stacks():
         raise UnknownServiceError(name)
     if action not in {"start", "stop", "restart"}:
         raise ValueError(f"unsupported action: {action}")
-    lock = STACK_LOCKS[name]
+    lock = _lock_for(name)
     if not lock.acquire(blocking=False):
         raise ComposeError(f"an operation is already in progress for {name}")
     try:

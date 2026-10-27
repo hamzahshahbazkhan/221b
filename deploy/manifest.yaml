@@ -1,0 +1,70 @@
+# Single source of truth for 221B stacks and apps.
+#
+# Paths are relative to the repository root. Runtime paths use environment
+# variables from .env. Never put secrets, internal IPs, or private hostnames
+# in this file.
+
+version: 1
+host: 221B
+
+stacks:
+  nextcloud:
+    kind: compose
+    path: core/nextcloud/docker-compose.yml
+    ports: [8080]
+    health:
+      - http://${TAILSCALE_IP}:8080/status.php
+    data:
+      - ${DATA_ROOT}/nextcloud/html
+      - ${DATA_ROOT}/nextcloud/data
+    backup: true
+    public: false
+
+  immich:
+    kind: compose
+    path: core/immich/docker-compose.yml
+    ports: [2283]
+    health:
+      - http://${TAILSCALE_IP}:2283/api/server/ping
+    data:
+      - ${UPLOAD_LOCATION}
+      - ${DB_DATA_LOCATION}
+    backup: true
+    public: false
+
+  memos:
+    kind: compose
+    path: core/memos/docker-compose.yml
+    ports: [5230]
+    health:
+      - http://${TAILSCALE_IP}:5230/
+    data:
+      - ${DATA_ROOT}/memos
+    backup: true
+    public: false
+
+  kavita:
+    kind: compose
+    path: modules/kavita/docker-compose.yml
+    ports: [5001]
+    health:
+      - http://${TAILSCALE_IP}:5001/api/health
+    data:
+      - ${DATA_ROOT}/kavita
+    backup: true
+    public: false
+
+  local_ai:
+    kind: compose
+    path: modules/local_ai/docker-compose.yml
+    ports: [11434, 11435]
+    health:
+      - http://${TAILSCALE_IP}:11434/api/tags
+      - http://${TAILSCALE_IP}:11435/
+    data:
+      - ${DATA_ROOT}/ollama
+      - ${DATA_ROOT}/openwebui
+    backup: true
+    public: false
+
+apps: {}
