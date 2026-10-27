@@ -8,6 +8,7 @@ Requires=watsond.service
 Type=simple
 User=dpr
 Group=users
+UMask=0077
 WorkingDirectory=/srv/221B
 EnvironmentFile=/srv/221B/.env
 ExecStart=/srv/221B/.venv/bin/python -m control.watsonbot.bot

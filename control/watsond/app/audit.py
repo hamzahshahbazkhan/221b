@@ -15,6 +15,11 @@ DB_PATH = Path(os.environ.get("WATSON_DB_PATH", "/srv/221B/data/watsond.db"))
 def _connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DB_PATH)
+    try:
+        DB_PATH.chmod(0o600)
+    except OSError:
+        # A read-only or platform-specific filesystem may reject chmod.
+        pass
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA busy_timeout = 5000")
     connection.execute("PRAGMA journal_mode = WAL")

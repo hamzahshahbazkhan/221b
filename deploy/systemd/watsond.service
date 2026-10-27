@@ -9,6 +9,7 @@ Type=simple
 User=dpr
 Group=users
 SupplementaryGroups=nobody
+UMask=0077
 WorkingDirectory=/srv/221B
 EnvironmentFile=/srv/221B/.env
 ExecStart=/srv/221B/.venv/bin/uvicorn control.watsond.app.main:app --host 127.0.0.1 --port 8765

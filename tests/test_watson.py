@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 
 from control.watsond.app import audit, services
-from control.watsond.app.main import health, require_token, service_action
+from control.watsond.app.main import app, health, require_token, service_action
 
 
 class WatsonTests(unittest.TestCase):
@@ -37,6 +37,27 @@ class WatsonTests(unittest.TestCase):
                     )
                 )
             self.assertEqual(raised.exception.status_code, 401)
+
+    def test_legacy_shared_token_is_rejected(self):
+        with patch.dict(
+            os.environ,
+            {
+                "WATSON_CLI_TOKEN": "cli-token",
+                "WATSON_TELEGRAM_TOKEN": "telegram-token",
+                "WATSON_API_TOKEN": "legacy-token",
+            },
+        ):
+            with self.assertRaises(HTTPException):
+                require_token(
+                    HTTPAuthorizationCredentials(
+                        scheme="Bearer", credentials="legacy-token"
+                    )
+                )
+
+    def test_openapi_is_not_exposed(self):
+        self.assertIsNone(app.docs_url)
+        self.assertIsNone(app.redoc_url)
+        self.assertIsNone(app.openapi_url)
 
     def test_status_output_is_sanitized(self):
         output = (

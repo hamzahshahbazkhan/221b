@@ -11,7 +11,13 @@ from .audit import recent, record
 from .services import ComposeError, UnknownServiceError, change_service, list_services
 
 
-app = FastAPI(title="watsond", version="0.1.0")
+app = FastAPI(
+    title="watsond",
+    version="0.2.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -24,8 +30,6 @@ def require_token(
     configured = [
         ("cli", os.environ.get("WATSON_CLI_TOKEN", "")),
         ("telegram", os.environ.get("WATSON_TELEGRAM_TOKEN", "")),
-        # Temporary migration fallback for the original single-token setup.
-        ("api", os.environ.get("WATSON_API_TOKEN", "")),
     ]
     for actor, expected in configured:
         if expected and hmac.compare_digest(supplied, expected):

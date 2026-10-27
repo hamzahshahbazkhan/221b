@@ -19,15 +19,22 @@ def request(
     base_url = os.environ.get("WATSOND_URL", "http://127.0.0.1:8765").rstrip("/")
     headers = {"Accept": "application/json"}
     if protected:
-        token = os.environ.get("WATSON_CLI_TOKEN") or os.environ.get("WATSON_API_TOKEN", "")
+        token = os.environ.get("WATSON_CLI_TOKEN", "")
         if not token:
-            raise SystemExit("WATSON_API_TOKEN is not set")
+            raise SystemExit("WATSON_CLI_TOKEN is not set")
         headers["Authorization"] = f"Bearer {token}"
     if extra_headers:
         headers.update(extra_headers)
 
     try:
-        with urlopen(Request(f"{base_url}{path}", method=method, headers=headers), timeout=30) as response:
+        timeout = float(os.environ.get("WATSON_TIMEOUT_SECONDS", "120"))
+    except ValueError:
+        timeout = 120.0
+    try:
+        with urlopen(
+            Request(f"{base_url}{path}", method=method, headers=headers),
+            timeout=max(5.0, timeout),
+        ) as response:
             return json.load(response)
     except HTTPError as exc:
         try:

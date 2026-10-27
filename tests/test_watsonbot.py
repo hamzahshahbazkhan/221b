@@ -1,6 +1,8 @@
+import os
 import unittest
+from unittest.mock import patch
 
-from control.watsonbot.bot import format_result
+from control.watsonbot.bot import api_request, format_result
 
 
 class WatsonBotFormattingTests(unittest.TestCase):
@@ -39,6 +41,14 @@ class WatsonBotFormattingTests(unittest.TestCase):
         self.assertIn("Service: memos", message)
         self.assertIn("Action: restart", message)
         self.assertIn("Verified state: <b>running</b>", message)
+
+    def test_api_request_requires_telegram_token(self):
+        with patch.dict(
+            os.environ,
+            {"WATSON_TELEGRAM_TOKEN": "", "WATSON_API_TOKEN": "legacy-token"},
+        ):
+            with self.assertRaises(RuntimeError):
+                api_request("/health")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import asyncio
 import html
 import json
 import os
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -15,6 +16,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 
 WATSOND_URL = os.environ.get("WATSOND_URL", "http://127.0.0.1:8765").rstrip("/")
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+STOP_CONFIRM_SECONDS = 60
 ALLOWED_USER_IDS = {
     int(value.strip())
     for value in os.environ.get("TELEGRAM_ALLOWED_USER_IDS", "").split(",")
@@ -112,7 +114,9 @@ def api_request(
     method: str = "GET",
     extra_headers: dict[str, str] | None = None,
 ) -> dict:
-    token = os.environ.get("WATSON_TELEGRAM_TOKEN") or os.environ.get("WATSON_API_TOKEN", "")
+    token = os.environ.get("WATSON_TELEGRAM_TOKEN", "")
+    if not token:
+        raise RuntimeError("WATSON_TELEGRAM_TOKEN is not set")
     headers = {
         "Accept": "application/json",
         "Authorization": f"Bearer {token}",
@@ -125,7 +129,11 @@ def api_request(
         headers=headers,
     )
     try:
-        with urlopen(request, timeout=30) as response:
+        timeout = float(os.environ.get("WATSON_TIMEOUT_SECONDS", "120"))
+    except ValueError:
+        timeout = 120.0
+    try:
+        with urlopen(request, timeout=max(5.0, timeout)) as response:
             return json.load(response)
     except HTTPError as exc:
         try:
@@ -170,7 +178,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(
         "/health — daemon health\n"
         "/services — stack status\n"
-        "/service start|stop <name> — change a stack\n"
+        "/service start <name> — start a stack\n"
+        "/service stop <name> — request a confirmed stop\n"
+        "/confirm stop <name> — confirm a pending stop (60 seconds)\n"
         "/restart <name> — restart an allowlisted stack\n"
         "/audit [N] — recent actions (default: 10)"
     )
@@ -219,12 +229,43 @@ async def service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
     action, name = context.args
-    headers = {"X-Watson-Confirm": f"stop {name}"} if action == "stop" else None
+    if action == "stop":
+        context.user_data["pending_stop"] = {
+            "service": name,
+            "expires": time.monotonic() + STOP_CONFIRM_SECONDS,
+        }
+        await update.effective_message.reply_text(
+            f"Stopping <b>{html.escape(name)}</b> requires a second step.\n"
+            f"Send <code>/confirm stop {html.escape(name)}</code> within "
+            f"{STOP_CONFIRM_SECONDS} seconds.",
+            parse_mode="HTML",
+        )
+        return
+    await reply_json(update, f"/services/{name}/{action}", method="POST")
+
+
+async def confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await allowed(update):
+        return
+    if len(context.args) != 2 or context.args[0] != "stop":
+        await update.effective_message.reply_text("Usage: /confirm stop <name>")
+        return
+    name = context.args[1]
+    pending = context.user_data.pop("pending_stop", None)
+    if (
+        not pending
+        or pending.get("service") != name
+        or time.monotonic() > pending.get("expires", 0)
+    ):
+        await update.effective_message.reply_text(
+            "No matching stop request. Start again with /service stop <name>."
+        )
+        return
     await reply_json(
         update,
-        f"/services/{name}/{action}",
+        f"/services/{name}/stop",
         method="POST",
-        extra_headers=headers,
+        extra_headers={"X-Watson-Confirm": f"stop {name}"},
     )
 
 
@@ -235,6 +276,7 @@ async def post_init(application: Application) -> None:
             ("health", "check Watson health"),
             ("services", "show stack status"),
             ("service", "start or stop a stack"),
+            ("confirm", "confirm a pending stop"),
             ("restart", "restart an allowlisted stack"),
             ("audit", "show recent actions"),
         ]
@@ -246,6 +288,8 @@ def main() -> None:
         raise SystemExit("TELEGRAM_BOT_TOKEN is not set")
     if not ALLOWED_USER_IDS:
         raise SystemExit("TELEGRAM_ALLOWED_USER_IDS is not set")
+    if not os.environ.get("WATSON_TELEGRAM_TOKEN"):
+        raise SystemExit("WATSON_TELEGRAM_TOKEN is not set")
 
     application = Application.builder().token(TOKEN).post_init(post_init).build()
     application.add_handler(CommandHandler("start", start))
@@ -255,6 +299,7 @@ def main() -> None:
     application.add_handler(CommandHandler("audit", audit))
     application.add_handler(CommandHandler("restart", restart))
     application.add_handler(CommandHandler("service", service))
+    application.add_handler(CommandHandler("confirm", confirm))
     application.run_polling()
 
 
