@@ -620,13 +620,13 @@ The full runbook will live in `docs/rebuild.md`. The sequence is:
 1. Install Arch, NVIDIA driver, Docker, Tailscale, Python, Git.
 2. Create the operator user and directories.
 3. Clone the repo.
-4. Restore .env and secrets from the password manager.
-5. Create 221b-net and data directories.
-6. make bootstrap
-7. make validate
-8. make up
+4. Restore `.env` and secrets from the password manager.
+5. Run `make bootstrap` (creates data directories, `221b-net`, `.venv`, and dependencies).
+6. Run `make doctor`.
+7. Run `make validate`.
+8. Run `make up`.
 9. Install systemd units.
-10. make health
+10. Run `make health`.
 11. Restore data from restic.
 12. Verify each service and one restore per data type.
 ```
