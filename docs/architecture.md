@@ -219,16 +219,14 @@ All core HTTP checks currently return 200. Nextcloud cron runs every five minute
 | Audit | SQLite WAL, actors `cli`, `telegram`, `api` |
 | Tokens | Separate CLI and Telegram client tokens; old shared token still present as migration fallback |
 | Remote access | Tailscale Serve HTTPS works; `/health` returns 200 |
-| Tests | 9 passing |
+| Tests | 14 passing |
 | Boot | `221b.service` starts Compose stacks after Tailscale and Docker |
 
 ### Known current gaps
 
-- 2 of 5 Compose files are not tracked in Git (`core/nextcloud` is ignored; `modules/local_ai` is untracked).
-- Documentation is stale relative to the implementation.
-- `221b.service` is installed but not checked in.
-- No CI, monitoring, alerting, or backup.
-- No app platform or homepage yet.
+- The running host's installed systemd units still use the v1 `apps/` import
+  paths through temporary compatibility symlinks until they are reinstalled
+  from `deploy/systemd/`.
 - Watson clients can time out on slow valid actions.
 - Telegram stop is not human-confirmed.
 - FastAPI docs and the OpenAPI schema are exposed through Serve.
@@ -893,9 +891,9 @@ Rules:
 
 | ID | Chunk | Outcome |
 |---|---|---|
-| H0 | Public baseline: sanitize docs, remove private notes, README/LICENSE/SECURITY, fresh public history | Safe to publish |
-| H1 | Repo truth: fix `.gitignore`, track missing stacks, move Watson to `control/`, move worktrees outside, remove stray files | Fresh clone rebuilds |
-| H2 | Manifest + Makefile + systemd: `deploy/manifest.yaml`, `221b.service`, bootstrap, preflight, restart-all, doctor | One source of truth |
+| H0 | ✅ Public baseline: sanitize docs, remove private notes, README/LICENSE/SECURITY, fresh public history | Safe to publish |
+| H1 | ✅ Repo truth: fix `.gitignore`, track missing stacks, move Watson to `control/`, move worktrees outside, remove stray files | Fresh clone rebuilds |
+| H2 | ✅ Manifest + Makefile + systemd: `deploy/manifest.yaml`, `221b.service`, bootstrap, preflight, restart-all, doctor | One source of truth |
 | H3 | Commit outstanding work and reconcile docs/build log | Clean tree, executable docs |
 | H4 | Watson safety: timeouts, two-step stop, token validation, remove fallback, audit perms, disable docs | Safe daily operation |
 | H5 | Tests + CI | Public repo credibility |

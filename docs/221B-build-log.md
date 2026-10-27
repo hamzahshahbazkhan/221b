@@ -346,3 +346,39 @@ ae7f3bd Fix systemd Docker Compose access
 The exact IDs may change if history is rebased, but the principle does not:
 each working capability should be independently understandable and
 reproducible.
+
+## Public baseline and manifest (2026-10-27)
+
+The public repository was initialized from a sanitized snapshot rather than the
+private working history. The old HTML drafts, `chat.md`, runtime data,
+worktrees, and local environment file are excluded from the public tree.
+
+The new history is intentionally small and grouped by capability:
+
+```text
+chore(repo): establish public baseline and secret hygiene
+feat(stacks): track core and local AI Compose stacks
+feat(control): import Watson under control/
+docs: add architecture, build guide, and build log
+feat(control): drive the stack allowlist from the deploy manifest
+feat(deploy): add bootstrap, preflight, health, and 221b unit
+docs: reconcile the public docs with the manifest-driven setup
+```
+
+What changed:
+
+- all five Compose stacks are tracked, including Nextcloud and local AI
+- Watson moved from `apps/` to `control/`; `apps/` is reserved for deployable apps
+- `deploy/manifest.yaml` is now the stack allowlist for `watsond`, `make`, and
+  health checks
+- `make bootstrap`, `make doctor`, `make validate`, `make health`, and
+  `make restart-all` are the supported operator entry points
+- `deploy/systemd/221b.service` is checked in
+- `LICENSE`, `SECURITY.md`, and sanitized Markdown documentation are present
+- public history contains no internal addresses, secrets, or legacy drafts
+
+The running host still has the v1 systemd units installed. They keep working
+through temporary compatibility symlinks under `apps/` until the units in
+`deploy/systemd/` are reinstalled. This is documented in
+`deploy/systemd/README.md`.
+

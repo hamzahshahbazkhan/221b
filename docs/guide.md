@@ -135,25 +135,30 @@ openssl rand -hex 32
 
 Never reuse one secret for two purposes.
 
-### 4.3 Create data directories and the Docker network
+### 4.3 Create data directories, network, and virtualenv
 
 ```bash
-mkdir -p /srv/221B-data
-docker network inspect 221b-net >/dev/null 2>&1 \
-  || docker network create 221b-net
+make bootstrap
 ```
 
-The network must be named exactly `221b-net`; Compose files declare it external.
+`make bootstrap` creates `.env` if needed, creates the data directories under
+`DATA_ROOT`, creates the `221b-net` Docker network, creates `.venv`, installs
+the Watson requirements, and validates `deploy/manifest.yaml`. If `.env` still
+contains the example `TAILSCALE_IP`, it stops and asks you to edit it first.
 
 ### 4.4 Validate and start
 
 ```bash
+make doctor
 make validate
 make up
 make ps
+make health
 ```
 
-Expected: every Compose file parses and every stack starts. A container marked “Up” is not enough; continue to the smoke tests.
+Expected: every Compose file parses, every stack starts, and every HTTP health
+endpoint in the manifest responds. A container marked “Up” is not enough;
+continue to the smoke tests.
 
 ---
 
@@ -217,10 +222,6 @@ curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
 ```
 
 ### 6.2 Install systemd units
-
-> `221b.service` is currently installed on the host but is not yet checked in.
-> H2 adds `deploy/systemd/221b.service`. Until then, skip the first `install`
-> line and leave the existing unit in place.
 
 ```bash
 sudo install -m 644 deploy/systemd/221b.service /etc/systemd/system/221b.service
@@ -340,7 +341,10 @@ Actors should be `cli`, `telegram`, and later `assistant`/`alerts`. If actions s
 - backup flag
 - public flag
 
-`make` and `watsond` should read it instead of hardcoding lists.
+`make`, `watsond`, `scripts/health.py`, and future app deployment read it
+instead of hardcoding lists. `scripts/manifest.py` exposes the parsed paths for
+shell tooling; `make validate` checks that every referenced Compose file exists
+and parses.
 
 ### 7.2 App contract
 
@@ -699,8 +703,9 @@ tailscale serve status
 |---|---|
 | Core stacks | ✅ Running and verified |
 | Watson v1 | ✅ Running; control, audit, CLI, Telegram, Serve |
-| Repo reproducibility | 🚧 2 of 5 compose files missing from Git |
-| Documentation | 🚧 This guide and architecture are the new canon |
+| Repo reproducibility | ✅ All five Compose stacks tracked |
+| Documentation | ✅ This guide and architecture are the new canon |
+| Manifest and bootstrap | ✅ Manifest-driven Makefile, preflight, health checks |
 | App platform | 💡 Not started |
 | Homepage | 💡 Not started |
 | AI assistant + knowledge base | 💡 Not started |
@@ -711,9 +716,9 @@ tailscale serve status
 
 ### Immediate order
 
-1. **H0** — public baseline: sanitize, README, LICENSE, SECURITY, fresh public history.
-2. **H1** — repo truth: track missing stacks, move Watson to `control/`, worktrees outside, remove stray files.
-3. **H2** — manifest, Makefile, systemd, bootstrap, preflight.
+1. **H0** — ✅ public baseline: sanitize, README, LICENSE, SECURITY, fresh public history.
+2. **H1** — ✅ repo truth: track missing stacks, move Watson to `control/`, worktrees outside, remove stray files.
+3. **H2** — ✅ manifest, Makefile, systemd, bootstrap, preflight.
 4. **H3** — commit in digestible chunks and reconcile docs.
 5. **H4–H7** — Watson safety, CI, observability, packaging.
 6. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.

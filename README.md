@@ -4,7 +4,7 @@ A private, reproducible, single-node homelab that is operated from a phone or a 
 
 221B is built around **Docker Compose**, **Tailscale**, **FastAPI**, **SQLite**, and **local AI**. It is also a learning platform and portfolio project: the interesting part is not how many containers it runs, but the architecture, boundaries, and recovery path.
 
-> **Status:** working v1. Core services, Watson control plane, and private remote access are running. App platform, homepage, monitoring, backups, public edge, AI assistant, and voice are planned chunks. See the [roadmap](#roadmap).
+> **Status:** working v1. Core services, Watson control plane, and private remote access are running. The public repository baseline and manifest-driven bootstrap are complete. App platform, homepage, monitoring, backups, public edge, AI assistant, and voice are planned chunks. See the [roadmap](#roadmap).
 
 ---
 
@@ -146,17 +146,16 @@ Runtime paths:
 
 ## Quick start
 
-> The repository is mid-refactor. Some paths and `make` targets below land in H1–H2; the guide marks the current and target state.
-
 ```bash
 git clone <REPO_URL> /srv/221B
 cd /srv/221B
-cp .env.example .env
-chmod 600 .env
+make bootstrap   # creates .env, data dirs, network, venv, dependencies
 # edit .env with Tailscale IP, data root, passwords, and tokens
+make doctor
 make validate
 make up
 make ps
+make health
 ```
 
 Verify with the checks in the [Build & Operations Guide](docs/guide.md).
@@ -177,9 +176,9 @@ Never commit `.env`, tokens, private keys, or real internal hostnames.
 
 | Phase | Focus |
 |---|---|
-| H0 | Public baseline: sanitize docs, README, LICENSE, SECURITY, fresh public history |
-| H1 | Repo truth: track missing stacks, move Watson to `control/`, worktrees outside |
-| H2 | Manifest, Makefile, systemd, bootstrap, preflight |
+| H0 | ✅ Public baseline: sanitize docs, README, LICENSE, SECURITY, fresh public history |
+| H1 | ✅ Repo truth: track missing stacks, move Watson to `control/`, worktrees outside |
+| H2 | ✅ Manifest, Makefile, systemd, bootstrap, preflight |
 | H3 | Commit outstanding work; reconcile docs and build log |
 | H4–H7 | Watson safety, tests/CI, observability, CLI packaging |
 | H8–H11 | Monitoring, alerts, app platform, homepage, hello-world app, first real app |
