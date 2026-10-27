@@ -1,9 +1,16 @@
 name: memos
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   memos:
     image: neosmemo/memos:stable
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:5230:5230"
     volumes:

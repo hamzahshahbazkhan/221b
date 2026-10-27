@@ -46,6 +46,23 @@ sudo systemctl restart watsond.service watsonbot.service
 `systemctl enable --now` does not restart an already-active unit. Use
 `restart` when deploying new code.
 
+## Log retention
+
+`watsond` writes single-line JSON to the journal. The repository includes a
+journald drop-in that caps the journal at 500 MB and 30 days:
+
+```bash
+sudo install -d /etc/systemd/journald.conf.d
+sudo install -m 644 deploy/systemd/journald-221b.conf \
+  /etc/systemd/journald.conf.d/221b.conf
+sudo systemctl restart systemd-journald
+sudo journalctl --vacuum-size=500M
+```
+
+Compose stacks use bounded `json-file` logging. Existing containers adopt the
+new limits when they are recreated by `make up` or a stack restart. Check
+current usage with `make disk`.
+
 ## Upgrading a v1 host
 
 The control plane moved from `apps/` to `control/`. The running v1 host keeps

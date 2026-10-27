@@ -1,9 +1,16 @@
 name: kavita
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   kavita:
     image: jvmilazz0/kavita:latest
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:5001:5000"
     volumes:

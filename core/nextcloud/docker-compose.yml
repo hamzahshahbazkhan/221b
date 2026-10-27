@@ -1,9 +1,16 @@
 name: nextcloud
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   nextcloud:
     image: nextcloud:apache
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:8080:80"
     volumes:
@@ -21,6 +28,7 @@ services:
   nextcloud-cron:
     image: nextcloud:apache
     restart: unless-stopped
+    logging: *default-logging
     volumes:
       - ${DATA_ROOT}/nextcloud/html:/var/www/html
       - ${DATA_ROOT}/nextcloud/data:/var/www/html/data

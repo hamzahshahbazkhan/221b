@@ -117,6 +117,14 @@ if [[ -n "${WATSON_DB_PATH:-}" ]]; then
   fi
 fi
 
+journal_usage="$(journalctl --disk-usage 2>/dev/null || true)"
+if [[ "$journal_usage" =~ ([0-9]+([.][0-9]+)?)G ]]; then
+  journal_gb="${BASH_REMATCH[1]}"
+  if awk "BEGIN {exit !($journal_gb >= 1.5)}"; then
+    warn "systemd journal is ${journal_gb}G; install deploy/systemd/journald-221b.conf and vacuum"
+  fi
+fi
+
 for unit in docker.service tailscaled.service; do
   if systemctl is-active --quiet "$unit" 2>/dev/null; then
     ok "systemd unit active: $unit"

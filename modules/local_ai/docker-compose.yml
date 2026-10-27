@@ -1,9 +1,16 @@
 name: local_ai
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:11434:11434"
     volumes:
@@ -26,6 +33,7 @@ services:
   openwebui:
     image: ghcr.io/open-webui/open-webui:main
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:11435:8080"
     volumes:

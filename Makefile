@@ -11,7 +11,7 @@ STACK ?= core/nextcloud
 CORE_STACKS := core/nextcloud core/immich core/memos modules/kavita
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap doctor validate check-core network up down ps logs pull restart restart-all health test
+.PHONY: help bootstrap doctor validate check-core network up down ps logs pull restart restart-all health disk test
 
 help:
 	@printf '%s\n' \
@@ -25,6 +25,7 @@ help:
 	  '  make restart-all  Restart every manifest stack' \
 	  '  make restart STACK=core/memos  Restart one stack' \
 	  '  make health       Check manifest HTTP health endpoints' \
+	  '  make disk         Show disk, journal, Docker, and data usage' \
 	  '  make ps           Show running containers' \
 	  '  make logs STACK=modules/local_ai  Follow one stack log' \
 	  '  make pull         Pull all images' \
@@ -82,6 +83,9 @@ restart-all: check-core
 
 health: check-core
 	@$(PYTHON) $(ROOT)/scripts/health.py
+
+disk:
+	@bash $(ROOT)/scripts/disk-report.sh
 
 test:
 	@$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -v
