@@ -711,6 +711,7 @@ tailscale serve status
 | Repo reproducibility | ✅ All five Compose stacks tracked |
 | Documentation | ✅ This guide and architecture are the new canon |
 | Manifest and bootstrap | ✅ Manifest-driven Makefile, preflight, health checks |
+| Tests and CI | ✅ 17 tests; GitHub Actions workflow added, first remote run pending |
 | App platform | 💡 Not started |
 | Homepage | 💡 Not started |
 | AI assistant + knowledge base | 💡 Not started |
@@ -726,9 +727,10 @@ tailscale serve status
 3. **H2** — ✅ manifest, Makefile, systemd, bootstrap, preflight.
 4. **H3** — ✅ commit in digestible chunks and reconcile docs.
 5. **H4** — ✅ Watson safety code and tests; restart the units to deploy.
-6. **H5–H7** — CI, observability, packaging.
-7. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
-8. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
+6. **H5** — ✅ CI workflow added; first remote run pending.
+7. **H6–H7** — observability and packaging.
+8. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
+9. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
 
 ---
 

@@ -896,7 +896,7 @@ Rules:
 | H2 | ✅ Manifest + Makefile + systemd: `deploy/manifest.yaml`, `221b.service`, bootstrap, preflight, restart-all, doctor | One source of truth |
 | H3 | ✅ Commit outstanding work and reconcile docs/build log | Clean tree, executable docs |
 | H4 | ✅ Watson safety: timeouts, two-step stop, token validation, remove fallback, audit perms, disable docs | Safe daily operation |
-| H5 | Tests + CI | Public repo credibility |
+| H5 | ✅ Tests + CI: 17 unit tests and GitHub Actions compose/manifest validation | Public repo credibility |
 | H6 | Watson observability: metrics, logs, disk, version, retention | See failures |
 | H7 | CLI packaging and remote install | Use from other machines |
 | H8 | Monitoring stack | Host visibility |

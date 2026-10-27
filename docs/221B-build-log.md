@@ -401,3 +401,10 @@ through temporary compatibility symlinks under `apps/` until the units in
 
 These changes are committed but not live until `watsond.service` and
 `watsonbot.service` are restarted from the reviewed units.
+
+## Continuous integration (2026-10-27)
+
+`.github/workflows/ci.yml` runs on pushes and pull requests. It installs the
+control-plane dependencies, compiles the Python tree, runs the unit tests,
+validates the deploy manifest, and parses every Compose file with a temporary
+non-secret `.env`. The first remote run is pending a GitHub remote.

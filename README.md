@@ -181,7 +181,8 @@ Never commit `.env`, tokens, private keys, or real internal hostnames.
 | H2 | ✅ Manifest, Makefile, systemd, bootstrap, preflight |
 | H3 | ✅ Commit outstanding work; reconcile docs and build log |
 | H4 | ✅ Watson safety: timeouts, confirmed stops, strict tokens, no OpenAPI |
-| H5–H7 | CI, observability, CLI packaging |
+| H5 | ✅ Tests and CI: 17 tests plus manifest and Compose validation |
+| H6–H7 | Observability and CLI packaging |
 | H8–H11 | Monitoring, alerts, app platform, homepage, hello-world app, first real app |
 | H12–H14 | OpenCode worktrees, job queue, Deep Dives |
 | H15 | Local AI hardening |
