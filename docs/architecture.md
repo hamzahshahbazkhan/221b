@@ -219,17 +219,16 @@ All core HTTP checks currently return 200. Nextcloud cron runs every five minute
 | Audit | SQLite WAL, actors `cli`, `telegram`; legacy `api` retired |
 | Tokens | Separate CLI and Telegram client tokens; old shared token is rejected |
 | Remote access | Tailscale Serve HTTPS works; `/health` returns 200 |
-| Tests | 17 passing |
+| Tests | 20 passing |
 | Boot | `221b.service` starts Compose stacks after Tailscale and Docker |
 
 ### Known current gaps
 
-- The running host's installed systemd units still use the v1 `apps/` import
-  paths through temporary compatibility symlinks until they are reinstalled
-  from `deploy/systemd/`.
-- The v2 Watson safety changes are committed but not live until `watsond` and
-  `watsonbot` are restarted.
-- Disk, journal, and Docker log growth are not bounded.
+- The journald retention template is checked in but not installed on the live
+  host; the journal is currently about 3.9 GB.
+- Compose log bounds take effect only when containers are recreated.
+- The v2 Watson safety and observability code is live, but the Telegram
+  two-step stop has not yet been exercised end to end from a phone.
 - Backup destination is deferred, so data loss remains an accepted risk.
 
 The detailed gap list and chunk plan live in the architecture roadmap below and in the companion [guide](guide.md).
@@ -401,7 +400,9 @@ Planned data root:
 
 | Endpoint | Method | Auth | Purpose |
 |---|---|---|---|
-| `/health` | GET | No | Liveness |
+| `/health` | GET | No | Liveness, version, uptime |
+| `/version` | GET | No | Build and manifest metadata |
+| `/metrics` | GET | Yes | Prometheus-compatible operational metrics |
 | `/services` | GET | Yes | Sanitized stack status |
 | `/services/{name}/{action}` | POST | Yes | Start/stop/restart allowlisted stack |
 | `/audit` | GET | Yes | Recent audit events |
@@ -410,7 +411,6 @@ Planned data root:
 
 | Endpoint | Purpose |
 |---|---|
-| `/metrics` | Prometheus metrics |
 | `/services/{name}/logs?lines=N` | Bounded log tail |
 | `/disk` | Host disk summary |
 | `/jobs` | Research/build job queue |
@@ -766,9 +766,12 @@ This is why the backup gate exists.
 
 ### 10.3 Logging
 
-- Docker `json-file` with `max-size` and `max-file`.
-- journald cap (e.g. 1–2 GB) to protect the disk.
-- Application logs to stdout.
+- Docker `json-file` with `max-size` and `max-file` (applied per stack in Compose).
+- journald cap through `deploy/systemd/journald-221b.conf` (500 MB, 30 days).
+- Application logs to stdout as single-line JSON through
+  `control/watsond/logging.json`.
+- `make disk` reports filesystem, journal, Docker, and data-directory usage
+  without deleting anything.
 - Watson audit is the authoritative action record.
 - No Loki initially; it is extra memory and complexity.
 
@@ -897,7 +900,7 @@ Rules:
 | H3 | ✅ Commit outstanding work and reconcile docs/build log | Clean tree, executable docs |
 | H4 | ✅ Watson safety: timeouts, two-step stop, token validation, remove fallback, audit perms, disable docs | Safe daily operation |
 | H5 | ✅ Tests + CI: 17 unit tests and GitHub Actions compose/manifest validation | Public repo credibility |
-| H6 | Watson observability: metrics, logs, disk, version, retention | See failures |
+| H6 | ✅ Watson observability: metrics, JSON logs, disk report, version, retention templates | See failures |
 | H7 | CLI packaging and remote install | Use from other machines |
 | H8 | Monitoring stack | Host visibility |
 | H9 | Alerts | Phone notifications |

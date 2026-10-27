@@ -49,3 +49,17 @@ manifest and only for `start`, `stop`, or `restart`.
 
 The health endpoint is public. Control requests are rejected unless a
 configured bearer token is present. Audit data is stored at `WATSON_DB_PATH`.
+
+## Observability
+
+```bash
+curl -fsS http://127.0.0.1:8765/health
+curl -fsS http://127.0.0.1:8765/version
+curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
+  http://127.0.0.1:8765/metrics
+```
+
+`/health` and `/version` are public liveness/metadata endpoints. `/metrics` is
+bearer-protected. The systemd unit loads `control/watsond/logging.json`, so
+stdout and uvicorn access logs are single-line JSON in the journal.
+

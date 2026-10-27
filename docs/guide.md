@@ -330,6 +330,34 @@ authorization. The bot rejects user IDs outside the allowlist.
 Actors should be `cli`, `telegram`, and later `assistant`/`alerts`. The legacy
 `api` actor and shared token are no longer accepted.
 
+### 6.7 Observability
+
+```bash
+curl -fsS http://127.0.0.1:8765/version
+curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
+  http://127.0.0.1:8765/metrics
+make disk
+```
+
+`/health` and `/version` are public liveness/metadata endpoints. `/metrics` is
+bearer-protected and Prometheus-compatible. `make disk` reports filesystem,
+journal, Docker, and data-directory usage without deleting anything.
+
+Application logs are single-line JSON in the journal. Bound the journal on the
+host:
+
+```bash
+sudo install -d /etc/systemd/journald.conf.d
+sudo install -m 644 deploy/systemd/journald-221b.conf \
+  /etc/systemd/journald.conf.d/221b.conf
+sudo systemctl restart systemd-journald
+sudo journalctl --vacuum-size=500M
+```
+
+Compose files set `json-file` logging with `max-size: 10m` and `max-file: 3`.
+Existing containers keep their old log configuration until they are recreated
+by `make up` or a stack restart.
+
 ---
 
 ## 7. Homepage and custom apps 🚧
@@ -708,11 +736,13 @@ tailscale serve status
 |---|---|
 | Core stacks | ✅ Running and verified |
 | Watson v1 | ✅ Running; control, audit, CLI, Telegram, Serve |
-| Watson safety v2 | ✅ Code and tests ready; restart pending |
+| Watson safety v2 | ✅ Live; two-step stop not yet exercised from a phone |
 | Repo reproducibility | ✅ All five Compose stacks tracked |
 | Documentation | ✅ This guide and architecture are the new canon |
 | Manifest and bootstrap | ✅ Manifest-driven Makefile, preflight, health checks |
-| Tests and CI | ✅ 17 tests; GitHub Actions workflow added, first remote run pending |
+| Tests and CI | ✅ 20 tests; GitHub Actions workflow added, first remote run pending |
+| Observability | ✅ JSON logs, metrics, `/version`, disk report, retention templates |
+| Journal retention | 🚧 Template checked in; install and vacuum on the host |
 | App platform | 💡 Not started |
 | Homepage | 💡 Not started |
 | AI assistant + knowledge base | 💡 Not started |
@@ -727,11 +757,12 @@ tailscale serve status
 2. **H1** — ✅ repo truth: track missing stacks, move Watson to `control/`, worktrees outside, remove stray files.
 3. **H2** — ✅ manifest, Makefile, systemd, bootstrap, preflight.
 4. **H3** — ✅ commit in digestible chunks and reconcile docs.
-5. **H4** — ✅ Watson safety code and tests; restart the units to deploy.
+5. **H4** — ✅ Watson safety code and tests; live.
 6. **H5** — ✅ CI workflow added; first remote run pending.
-7. **H6–H7** — observability and packaging.
-8. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
-9. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
+7. **H6** — ✅ observability code and retention templates; install journald config.
+8. **H7** — CLI packaging and remote install.
+9. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
+10. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
 
 ---
 

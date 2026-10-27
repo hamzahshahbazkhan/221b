@@ -408,3 +408,20 @@ These changes are committed but not live until `watsond.service` and
 control-plane dependencies, compiles the Python tree, runs the unit tests,
 validates the deploy manifest, and parses every Compose file with a temporary
 non-secret `.env`. The first remote run is pending a GitHub remote.
+
+## Observability (2026-10-27)
+
+- `/health` now reports the version and uptime.
+- `/version` reports build metadata and the manifest stack count.
+- `/metrics` is bearer-protected and exposes a small Prometheus-compatible set.
+- `watsond` uses `control/watsond/logging.json` so journal entries are
+  single-line JSON.
+- Every Compose service now has a bounded `json-file` log configuration.
+- `deploy/systemd/journald-221b.conf` caps the journal at 500 MB and 30 days.
+- `make disk` reports filesystem, journal, Docker, and data-directory usage
+  without deleting anything.
+- The test suite now has 20 tests, including the JSON formatter and metrics.
+
+The journald drop-in is not installed on the live host yet. Current journal
+usage is about 3.9 GB; install the drop-in and vacuum when convenient. Compose
+log limits apply when containers are next recreated.
