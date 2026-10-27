@@ -1,0 +1,20 @@
+name: memos
+
+services:
+  memos:
+    image: neosmemo/memos:stable
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:5230:5230"
+    volumes:
+      - ${DATA_ROOT}/memos:/var/opt/memos
+    environment:
+      - MEMOS_MODE=prod
+      - TZ=${TZ}
+    networks:
+      - 221b-net
+
+networks:
+  221b-net:
+    external: true
+    name: 221b-net

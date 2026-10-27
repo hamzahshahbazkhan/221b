@@ -1,0 +1,23 @@
+name: kavita
+
+services:
+  kavita:
+    image: jvmilazz0/kavita:latest
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:5001:5000"
+    volumes:
+      - ${DATA_ROOT}/kavita:/kavita/config
+      - /home/dpr/DPR/READABLES:/books:ro
+    environment:
+      - TZ=${TZ}
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - KAVITA_SECURITY_TOKENKEY=${KAVITA_TOKEN_KEY}
+    networks:
+      - 221b-net
+
+networks:
+  221b-net:
+    external: true
+    name: 221b-net

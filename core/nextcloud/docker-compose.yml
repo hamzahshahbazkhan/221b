@@ -1,0 +1,34 @@
+name: nextcloud
+
+services:
+  nextcloud:
+    image: nextcloud:apache
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:8080:80"
+    volumes:
+      - ${DATA_ROOT}/nextcloud/html:/var/www/html
+      - ${DATA_ROOT}/nextcloud/data:/var/www/html/data
+    environment:
+      - TZ=${TZ}
+      - SQLITE_DATABASE=nextcloud
+      - NEXTCLOUD_ADMIN_USER=admin
+      - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD}
+      - NEXTCLOUD_TRUSTED_DOMAINS=localhost ${TAILSCALE_IP} ${TAILSCALE_IP}:8080 nextcloud
+    networks:
+      - 221b-net
+
+  nextcloud-cron:
+    image: nextcloud:apache
+    restart: unless-stopped
+    volumes:
+      - ${DATA_ROOT}/nextcloud/html:/var/www/html
+      - ${DATA_ROOT}/nextcloud/data:/var/www/html/data
+    entrypoint: /cron.sh
+    networks:
+      - 221b-net
+
+networks:
+  221b-net:
+    external: true
+    name: 221b-net

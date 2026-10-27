@@ -1,0 +1,45 @@
+name: local_ai
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:11434:11434"
+    volumes:
+      - ${DATA_ROOT}/ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 5m
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_NUM_PARALLEL: 1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities:
+                - gpu
+    networks:
+      - 221b-net
+
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:main
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_IP}:11435:8080"
+    volumes:
+      - ${DATA_ROOT}/openwebui:/app/backend/data
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      WEBUI_AUTH: "true"
+      TZ: ${TZ}
+    depends_on:
+      - ollama
+    networks:
+      - 221b-net
+
+networks:
+  221b-net:
+    external: true
+    name: 221b-net
