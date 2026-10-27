@@ -168,6 +168,26 @@ curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
   http://127.0.0.1:8765/services
 ```
 
+### Use Watson from a laptop
+
+`watson` is one stdlib-only file; no package install is required. The laptop
+must be on the same tailnet. Copy the file and set the Serve URL plus the
+server's `WATSON_CLI_TOKEN`:
+
+```bash
+mkdir -p ~/.local/bin
+install -m 755 control/watson/cli.py ~/.local/bin/watson
+
+export WATSOND_URL='https://<serve-hostname>'
+read -rsp 'Watson CLI token: ' WATSON_CLI_TOKEN; echo
+export WATSON_CLI_TOKEN
+
+watson health
+```
+
+The full setup, including the PATH check, persistent token file, and
+troubleshooting, is in [CLI from a laptop](docs/guide.md#64-cli-from-a-laptop).
+
 Never commit `.env`, tokens, private keys, or real internal hostnames.
 
 ---

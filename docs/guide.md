@@ -270,9 +270,28 @@ curl -fsS https://<serve-hostname>/health
 
 Both should return JSON with `"status":"ok"`. Do not use Funnel.
 
-### 6.4 CLI
+### 6.4 CLI from a laptop
 
-The client is one stdlib-only file. On another laptop:
+`watson` is one stdlib-only Python file. It does not need a package install,
+but the laptop must be on the same tailnet as the host. Install Tailscale for
+the laptop's OS, sign in, then verify:
+
+```bash
+tailscale status
+curl -fsS https://<serve-hostname>/health
+```
+
+The response must include `"status":"ok"`. If it does not, fix section 6.3
+before continuing.
+
+Copy the client. If the repository is on the laptop:
+
+```bash
+mkdir -p ~/.local/bin
+install -m 755 control/watson/cli.py ~/.local/bin/watson
+```
+
+If the repository is only on the server:
 
 ```bash
 mkdir -p ~/.local/bin
@@ -280,36 +299,81 @@ scp <server>:/srv/221B/control/watson/cli.py ~/.local/bin/watson
 chmod +x ~/.local/bin/watson
 ```
 
-If the repo is already on the laptop:
+Confirm the command is on `PATH`:
 
 ```bash
-install -m 755 control/watson/cli.py ~/.local/bin/watson
+command -v watson
 ```
 
-Then, from any shell:
+If that prints nothing, add `~/.local/bin` for the current shell:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+To keep it, add that line to the laptop's shell profile.
+
+Configure the endpoint and token. The token is `WATSON_CLI_TOKEN` in the
+server's `/srv/221B/.env`; read it there once and store it in a password
+manager. Do not copy the whole `.env`, and do not use the Telegram token.
 
 ```bash
 export WATSOND_URL='https://<serve-hostname>'
 read -rsp 'Watson CLI token: ' WATSON_CLI_TOKEN; echo
 export WATSON_CLI_TOKEN
-
-watson health
-watson services
-watson service restart memos
-watson audit --limit 10
 ```
 
-Stopping requires confirmation:
+For a persistent local setting, store the exports in a mode-600 file:
+
+```bash
+mkdir -p ~/.config/watson
+chmod 700 ~/.config/watson
+$EDITOR ~/.config/watson/env
+chmod 600 ~/.config/watson/env
+```
+
+The file should contain:
+
+```bash
+export WATSOND_URL='https://<serve-hostname>'
+export WATSON_CLI_TOKEN='the-value-from-the-server'
+```
+
+Load it when needed:
+
+```bash
+. ~/.config/watson/env
+```
+
+Use the client:
+
+```bash
+watson health
+watson services
+watson audit --limit 10
+watson service restart memos
+```
+
+Stopping requires explicit confirmation:
 
 ```bash
 watson service stop memos --confirm
 ```
 
-Run it directly from the repo without copying:
+Run it directly from the repository without copying:
 
 ```bash
 python control/watson/cli.py health
 ```
+
+Troubleshooting:
+
+- `command not found`: `~/.local/bin` is not on `PATH`.
+- `cannot reach watsond`: check `tailscale status` on the laptop and
+  `tailscale serve status` on the server.
+- `401`: the token is wrong or belongs to another client. Use
+  `WATSON_CLI_TOKEN`, not `WATSON_TELEGRAM_TOKEN`.
+- Never expose `watsond` with Funnel or a public port.
 
 ### 6.5 Telegram control bot
 

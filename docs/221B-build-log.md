@@ -435,3 +435,12 @@ log limits apply when containers are next recreated. The new `/version` and
 - No package metadata or install step is needed.
 - CI syntax-checks the script directly.
 - No new daemon, service, API, or packaging pipeline was added.
+
+## Remote CLI runbook (2026-10-27)
+
+- Documented the laptop flow from a tailnet check through a copied client.
+- Added the `PATH` check, token setup, persistent env-file option, and
+  troubleshooting for the common failure modes.
+- The runbook remains public-safe: it uses placeholders for the Serve hostname
+  and server address.
+- No client code, service, or dependency was added.
