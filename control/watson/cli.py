@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Small command-line client for watsond."""
 
 from __future__ import annotations

@@ -272,25 +272,44 @@ Both should return JSON with `"status":"ok"`. Do not use Funnel.
 
 ### 6.4 CLI
 
-```bash
-cd /srv/221B
-set -a
-. ./.env
-set +a
+The client is one stdlib-only file. On another laptop:
 
-.venv/bin/python -m control.watson.cli health
-.venv/bin/python -m control.watson.cli services
-.venv/bin/python -m control.watson.cli service restart memos
-.venv/bin/python -m control.watson.cli audit --limit 10
+```bash
+mkdir -p ~/.local/bin
+scp <server>:/srv/221B/control/watson/cli.py ~/.local/bin/watson
+chmod +x ~/.local/bin/watson
+```
+
+If the repo is already on the laptop:
+
+```bash
+install -m 755 control/watson/cli.py ~/.local/bin/watson
+```
+
+Then, from any shell:
+
+```bash
+export WATSOND_URL='https://<serve-hostname>'
+read -rsp 'Watson CLI token: ' WATSON_CLI_TOKEN; echo
+export WATSON_CLI_TOKEN
+
+watson health
+watson services
+watson service restart memos
+watson audit --limit 10
 ```
 
 Stopping requires confirmation:
 
 ```bash
-.venv/bin/python -m control.watson.cli service stop memos --confirm
+watson service stop memos --confirm
 ```
 
-After the CLI is packaged in H7, replace the module path with `watson`.
+Run it directly from the repo without copying:
+
+```bash
+python control/watson/cli.py health
+```
 
 ### 6.5 Telegram control bot
 
@@ -753,8 +772,9 @@ tailscale serve status
 | Documentation | ✅ This guide and architecture are the new canon |
 | Manifest and bootstrap | ✅ Manifest-driven Makefile, preflight, health checks |
 | Tests and CI | ✅ 20 tests; GitHub Actions workflow added, first remote run pending |
-| Observability | ✅ Code and templates ready; reinstall/restart and journald install pending |
-| Journal retention | 🚧 Template checked in; install and vacuum on the host |
+| Observability | ✅ Live: JSON logs, metrics, `/version`, disk report |
+| Journal retention | ✅ 489 MB after drop-in and vacuum |
+| CLI | ✅ Single-file client; copy to `~/.local/bin/watson` |
 | App platform | 💡 Not started |
 | Homepage | 💡 Not started |
 | AI assistant + knowledge base | 💡 Not started |
@@ -771,8 +791,8 @@ tailscale serve status
 4. **H3** — ✅ commit in digestible chunks and reconcile docs.
 5. **H4** — ✅ Watson safety code and tests; live.
 6. **H5** — ✅ CI workflow added; first remote run pending.
-7. **H6** — ✅ observability code and retention templates; install journald config.
-8. **H7** — CLI packaging and remote install.
+7. **H6** — ✅ observability live; journal capped at 489 MB.
+8. **H7** — ✅ CLI packaged as `watson`.
 9. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
 10. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
 

@@ -427,3 +427,11 @@ usage is about 3.9 GB; install the drop-in and vacuum when convenient. Compose
 log limits apply when containers are next recreated. The new `/version` and
 `/metrics` endpoints and JSON logging require reinstalling and restarting
 `watsond.service`.
+
+## Single-file CLI (2026-10-27)
+
+- The CLI is one stdlib-only file: `control/watson/cli.py`.
+- Copy it to `~/.local/bin/watson` on any client; no package install.
+- No package metadata or install step is needed.
+- CI syntax-checks the script directly.
+- No new daemon, service, API, or packaging pipeline was added.

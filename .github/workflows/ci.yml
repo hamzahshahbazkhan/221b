@@ -27,6 +27,9 @@ jobs:
             -r control/watsond/requirements.txt \
             -r control/watsonbot/requirements.txt
 
+      - name: Check CLI
+        run: python control/watson/cli.py --help >/dev/null
+
       - name: Compile
         run: python -m compileall -q control scripts tests
 

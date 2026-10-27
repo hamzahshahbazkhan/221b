@@ -181,9 +181,9 @@ Never commit `.env`, tokens, private keys, or real internal hostnames.
 | H2 | ✅ Manifest, Makefile, systemd, bootstrap, preflight |
 | H3 | ✅ Commit outstanding work; reconcile docs and build log |
 | H4 | ✅ Watson safety: timeouts, confirmed stops, strict tokens, no OpenAPI |
-| H5 | ✅ Tests and CI: 17 tests plus manifest and Compose validation |
-| H6 | ✅ Observability code/templates; reinstall/restart and journald install pending |
-| H7 | CLI packaging |
+| H5 | ✅ Tests and CI: 20 tests plus manifest and Compose validation |
+| H6 | ✅ Observability: JSON logs, metrics, `/version`, disk report, retention |
+| H7 | ✅ Single-file `watson` client; no package install |
 | H8–H11 | Monitoring, alerts, app platform, homepage, hello-world app, first real app |
 | H12–H14 | OpenCode worktrees, job queue, Deep Dives |
 | H15 | Local AI hardening |
