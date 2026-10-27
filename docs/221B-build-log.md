@@ -1,0 +1,348 @@
+# 221B Homelab Build Journal
+
+This is the human record of how the 221B homelab was built: what we did, why
+we did it, what broke, how it was fixed, and what remains unfinished.
+
+Never put passwords, API tokens, Telegram tokens, private keys, or the real
+contents of `.env` in this document.
+
+## The goal
+
+The goal is a private, reproducible homelab that can be operated from a phone
+or another laptop without turning the machine into an uncontrolled remote
+shell.
+
+```text
+Phone ── Telegram ───────┐
+                         │
+Other laptop ─ Tailscale ├── Watson control plane ── Docker Compose
+                         │             │
+                         │             └── SQLite audit log
+                         └── private admin interfaces
+```
+
+The system should be rebuildable from the repository, documented environment
+variables, and tested recovery steps—not from memory or undocumented commands.
+
+## Current state
+
+The running Compose stacks are Nextcloud, Immich, Memos, Kavita, and Ollama
+with Open WebUI under `modules/local_ai`.
+
+Watson currently consists of:
+
+- `watsond`: FastAPI control daemon on `127.0.0.1:8765`.
+- `watson`: command-line client.
+- `watsonbot`: one Telegram control bot.
+- SQLite audit log at the configured `WATSON_DB_PATH`.
+- systemd units for `watsond` and `watsonbot`.
+
+The bot can check health, list stacks, restart an allowlisted stack, and read
+the audit log. It cannot execute arbitrary shell commands.
+
+## Timeline and lessons
+
+### Homelab applications
+
+The core Compose stacks were brought up and checked one at a time. Nextcloud,
+Immich, Memos, and Kavita were tested in the browser, and persistence was
+checked by restarting the stacks.
+
+The existing external Docker network `221b-net` was reused. It did not need to
+be recreated just because another Compose file referenced it. The important
+rule is that the network is declared external and has the exact name
+`221b-net`.
+
+The Makefile was improved to discover Compose files, validate them, start and
+stop stacks, show containers, and display logs. Its current `restart` target
+restarts only the selected stack through `STACK`; a safe all-stack restart is
+still a TODO.
+
+### Local AI stack
+
+Ollama and Open WebUI live together in `modules/local_ai`, separate from the
+core application stacks. They use the external `221b-net` network and persist
+their data under the configured data root.
+
+An early YAML file failed with:
+
+```text
+go-yaml load error ... mapping values are not allowed in this context
+```
+
+The cause was malformed YAML indentation/content. The fix was to validate the
+exact file with:
+
+```bash
+docker compose --env-file .env \
+  -f modules/local_ai/docker-compose.yml config --quiet
+```
+
+The direct Ollama API was tested with a simple arithmetic prompt and returned
+the correct answer. Open WebUI initially attempted tools for simple
+questions, so tools, web search, code interpreter, and agent features were
+disabled for the basic local model profile.
+
+### Documentation and reproducibility
+
+The HTML guide had gaps: examples did not always match the actual Compose
+files, some commands lacked verification, and future architecture was mixed
+with installed functionality.
+
+The guide was updated with exact commands, expected results, persistence
+checks, the canonical Immich layout, the local AI location, the worktree
+workflow, systemd installation, a current-v1 checkpoint, and a Tailscale
+Serve TODO.
+
+The two HTML copies are kept identical:
+
+```bash
+cmp -s homelab-guide.html docs/221B-guide.html
+```
+
+### Git worktrees and OpenCode
+
+`/srv/221B` is the homelab configuration repository. It is not the coding
+repository for every future project. Actual projects live under
+`/home/dpr/Projects`.
+
+The example project was `/home/dpr/Projects/temp_books`. Its isolated worktree
+was `/srv/221B/worktrees/temp_books-smoke`.
+
+The source repository owner creates the worktree. It is then handed to
+`watsonagent`; OpenCode does not get the Docker socket or sudo access.
+
+Problems encountered:
+
+1. `watsonagent` could not traverse `/srv/221B/worktrees`; the directory was
+   made traversable with `sudo chmod 755 /srv/221B/worktrees`.
+2. Git worktree metadata belonged to the normal user. Narrow ACLs were added
+   for the project metadata, and only the worktree was marked as a safe Git
+   directory.
+3. OpenCode's managed-service port `49374` was already occupied. The agent
+   service was moved to `49375`.
+4. `/srv/221B` had no commits, so it was not the right coding repository for
+   the worktree test. A real project with existing commits was used instead.
+
+The final read-only OpenCode test described the repository and confirmed its
+commits and GitHub remote.
+
+### Watson v1
+
+Watson was intentionally reduced to a small control plane instead of starting
+with four bots, Redis, OpenCode workers, deployment logic, and shutdown
+controls all at once.
+
+Current API:
+
+```text
+GET  /health
+GET  /services                 authenticated
+GET  /audit                    authenticated
+POST /services/{name}/start    authenticated
+POST /services/{name}/stop     authenticated
+POST /services/{name}/restart  authenticated
+```
+
+Only these stack names are accepted:
+
+```text
+nextcloud
+immich
+memos
+kavita
+local_ai
+```
+
+The daemon constructs Docker Compose commands from this fixed map. It never
+accepts a shell string, arbitrary path, or arbitrary Compose file from a
+request.
+
+### Authentication and audit logging
+
+The health endpoint is available to localhost monitoring. Control endpoints
+require the bearer token in `WATSON_API_TOKEN`.
+
+The audit database records successful actions and failed authentication
+attempts. It uses SQLite WAL mode and a busy timeout for normal concurrent
+reads.
+
+Secrets live in `/srv/221B/.env`, which is Git-ignored and mode `600`. The
+repository contains only `.env.example` placeholders.
+
+The Telegram bot also checks `TELEGRAM_ALLOWED_USER_IDS`. A bot token alone is
+not treated as permission to operate the homelab.
+
+One Telegram token was accidentally pasted into the conversation during setup.
+It was treated as compromised, revoked with BotFather, and replaced. Tokens
+must never be pasted into chat, documentation, screenshots, or Git.
+
+### systemd persistence
+
+Manual foreground processes were insufficient because they stop when the
+terminal closes or after a reboot. Checked-in units were added under:
+
+```text
+deploy/systemd/watsond.service
+deploy/systemd/watsonbot.service
+```
+
+They start after Docker and the network, restart after failure, load
+`/srv/221B/.env`, run as `dpr`, keep the daemon on localhost, and restrict the
+bot from accessing home directories.
+
+The first systemd version failed on `/services` with:
+
+```text
+WARNING: ... /home/dpr/.docker/config.json: permission denied
+unknown flag: --env-file
+```
+
+The cause was `ProtectHome=true`, which prevented discovery of Docker Compose's
+per-user plugin/configuration. The daemon unit was changed to
+`ProtectHome=read-only`. After reinstalling the unit and restarting it,
+Telegram `/services` worked.
+
+## Reproducible change procedure
+
+Every future change follows this sequence:
+
+1. Identify the checked-in source file that should change.
+2. Make the smallest change necessary.
+3. Update `.env.example` for new settings, without real secrets.
+4. Update the human guide or this journal.
+5. Run syntax, configuration, and focused behavior checks.
+6. Commit the change with a meaningful message.
+7. Reinstall generated/systemd artifacts from the committed files.
+8. Restart only the affected service.
+9. Verify the live result.
+10. Record unexpected failures and fixes here.
+
+Useful checks:
+
+```bash
+cd /srv/221B
+make validate
+git diff --check
+.venv/bin/python -m compileall -q apps
+systemctl --no-pager --full status watsond.service watsonbot.service
+curl -fsS http://127.0.0.1:8765/health
+```
+
+For systemd changes:
+
+```bash
+sudo install -m 644 deploy/systemd/watsond.service \
+  /etc/systemd/system/watsond.service
+sudo systemctl daemon-reload
+sudo systemctl restart watsond.service
+```
+
+## Current architecture decision
+
+Watson stays bound to localhost. Telegram works because the bot polls Telegram
+outbound from the homelab. The API remains bound to localhost and is not
+directly reachable on the LAN. Tailscale Serve provides the private remote
+entry point for approved devices in the tailnet.
+
+The planned remote CLI design is:
+
+```text
+Remote laptop → Tailscale Serve → 127.0.0.1:8765 → watsond
+```
+
+Tailscale Serve is preferred over binding Watson to `0.0.0.0`. Tailscale
+Funnel must not be used because it would make the control plane public.
+
+### Reproducible Tailscale Serve runbook
+
+Run on the 221B host:
+
+```bash
+tailscale status
+tailscale serve status
+sudo tailscale serve --bg 8765
+tailscale serve status
+```
+
+The final status should show an HTTPS Serve hostname forwarding to
+`http://127.0.0.1:8765`. If Tailscale requests HTTPS consent, open its displayed
+URL and approve it. Do not use `tailscale funnel`.
+
+Verify locally and remotely:
+
+```bash
+curl -fsS http://127.0.0.1:8765/health
+curl -fsS https://<serve-hostname>/health  # from another tailnet device
+```
+
+Both responses should contain `"status":"ok"`. On a remote machine, set
+`WATSOND_URL` to the Serve HTTPS hostname and use the CLI token, then run
+`watson health`. A `401` means the token is missing or incorrect; connection
+refused usually means `watsond.service` is stopped; a missing hostname or
+certificate means Serve/HTTPS consent is incomplete.
+
+To turn it off:
+
+```bash
+sudo tailscale serve off
+tailscale serve status
+```
+
+## Known gaps
+
+### Backups and restore testing
+
+There is currently no second backup destination. This is knowingly postponed
+until another disk or machine is available.
+
+Future backups must include the repository, `.env`, application data,
+databases, uploads, and Watson's SQLite database. Docker images and containers
+can be recreated. A restore test must open or use restored data, not merely
+confirm that a copy exists.
+
+### Watson hardening still planned
+
+- Separate tokens for CLI and Telegram clients.
+- Render Telegram responses as concise human-readable summaries instead of raw JSON.
+- Design a separate personal-assistant bot with local/hosted model switching,
+  private personal knowledge, useful commands, and explicit approval boundaries.
+- Tailscale Serve for private remote CLI use: configured and documented; remote
+  CLI verification remains to be performed.
+- Automated tests and a `make test` target.
+- Explicit confirmation for stop actions.
+- Monitoring for disk, Docker, Watson, and application health.
+- Alert delivery through Telegram.
+- More complete post-action health verification and concurrency controls.
+
+### Deliberately postponed
+
+- Four separate Telegram roles.
+- Research and build job queues.
+- OpenCode automation through Watson.
+- Automatic branch/PR workflows.
+- App deployment automation.
+- Host shutdown/reboot commands.
+- Public access through Cloudflare or another tunnel.
+
+These are postponed because a reliable, recoverable control plane is more
+important than adding power quickly.
+
+## Commit history
+
+Watson was built in small commits:
+
+```text
+6abc7d9 Add watsond health service
+e311591 Add allowlisted service control
+b2cdcad Add
+e289992 Add watson command line client
+de12d7d Add Telegram control bot
+f5bfe56 Harden Watson control plane
+a7552d0 Add persistent Watson systemd services
+ae7f3bd Fix systemd Docker Compose access
+```
+
+The exact IDs may change if history is rebased, but the principle does not:
+each working capability should be independently understandable and
+reproducible.

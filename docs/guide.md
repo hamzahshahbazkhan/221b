@@ -1,0 +1,728 @@
+# 221B Homelab — Build & Operations Guide
+
+**Status:** canonical guide — current v1 plus the target end-to-end build  
+**Last updated:** 2026-10-27  
+**Replaces:** the legacy `homelab-guide.html` and `docs/221B-guide.html`  
+**Companion:** [Architecture](architecture.md) · [Build Log](221B-build-log.md)
+
+> This guide is written to be followed on a clean host as well as used day to day.  
+> Commands use placeholders. Never paste real tokens into documentation, chat, screenshots, or Git.
+
+**Legend:** ✅ available now · 🚧 next chunk · 💡 later
+
+---
+
+## 1. What you are building
+
+A single-node, Tailscale-first homelab with:
+
+- **Core services:** Nextcloud, Immich, Memos, Kavita
+- **Local AI:** Ollama + Open WebUI
+- **Control plane:** `watsond`, `watson` CLI, Telegram control bot
+- **App platform:** manifest, template, port registry, custom apps
+- **Homepage:** one dashboard for every service
+- **AI assistant:** local LLM + private knowledge base + Telegram chat
+- **Voice:** Telegram voice notes, later service-control intents
+- **Observability:** metrics, dashboards, uptime checks, alerts
+- **Recovery:** rebuild from repo; restic backups and restore drill
+- **Public edge:** Cloudflare Tunnel + Caddy for selected apps only
+
+### Non-negotiable rules
+
+1. No secrets in Git.
+2. No public admin interfaces.
+3. No Tailscale Funnel.
+4. No Docker socket in apps.
+5. No arbitrary shell from Telegram or HTTP.
+6. No public edge before a successful restore drill.
+7. No `docker compose down -v` unless you explicitly intend to destroy data.
+
+---
+
+## 2. Prerequisites
+
+| Requirement | Notes |
+|---|---|
+| Arch Linux (or similar) | Commands assume systemd and pacman |
+| Docker + Compose | `docker compose version` should work |
+| Tailscale | Host joined to the tailnet; `tailscale ip -4` returns an address |
+| Python 3.12+ | Repository uses a local `.venv` |
+| Git | Public repo plus private working copy |
+| NVIDIA driver | For Ollama GPU use; verify `nvidia-smi` |
+| 8 GB RAM minimum | This host is memory-constrained; watch swap |
+| 476 GB disk minimum | Keep at least 20% free |
+| Backup destination | Deferred; required before public edge |
+
+Useful checks:
+
+```bash
+docker compose version
+tailscale status
+tailscale ip -4
+nvidia-smi
+free -h
+df -h /
+```
+
+---
+
+## 3. Repository layout
+
+```text
+/srv/221B/                 # code and configuration
+/srv/221B-data/            # persistent runtime data
+/srv/221B-worktrees/       # agent worktrees, outside the repo
+/etc/221b/                 # root-owned service env files, mode 600
+```
+
+Inside the repo:
+
+```text
+core/          always-on third-party stacks
+modules/       optional stacks
+control/       Watson daemon, CLI, bot, shared code
+apps/          your deployable apps
+deploy/        manifest, systemd units, templates
+scripts/       bootstrap, preflight, backup
+docs/          architecture, guide, runbooks, ADRs
+tests/         unit and integration tests
+```
+
+---
+
+## 4. First-time bootstrap
+
+### 4.1 Clone
+
+```bash
+sudo mkdir -p /srv
+sudo chown "$USER":"$(id -gn)" /srv
+git clone <REPO_URL> /srv/221B
+cd /srv/221B
+```
+
+### 4.2 Create the environment file
+
+```bash
+cp .env.example .env
+chmod 600 .env
+```
+
+Edit `.env` and set at least:
+
+```dotenv
+DATA_ROOT=/srv/221B-data
+TAILSCALE_IP=<tailscale-ip>
+TZ=<your-timezone>
+PUID=<uid>
+PGID=<gid>
+NEXTCLOUD_ADMIN_PASSWORD=<long-random-password>
+IMMICH_DB_PASSWORD=<long-random-password>
+KAVITA_TOKEN_KEY=<long-random-secret>
+WATSON_CLI_TOKEN=<long-random-secret>
+WATSON_TELEGRAM_TOKEN=<different-long-random-secret>
+WATSON_DB_PATH=/srv/221B-data/watsond/watsond.db
+WATSOND_URL=http://127.0.0.1:8765
+TELEGRAM_BOT_TOKEN=<from-botfather>
+TELEGRAM_ALLOWED_USER_IDS=<your-telegram-user-id>
+```
+
+Generate secrets with:
+
+```bash
+openssl rand -hex 32
+```
+
+Never reuse one secret for two purposes.
+
+### 4.3 Create data directories and the Docker network
+
+```bash
+mkdir -p /srv/221B-data
+docker network inspect 221b-net >/dev/null 2>&1 \
+  || docker network create 221b-net
+```
+
+The network must be named exactly `221b-net`; Compose files declare it external.
+
+### 4.4 Validate and start
+
+```bash
+make validate
+make up
+make ps
+```
+
+Expected: every Compose file parses and every stack starts. A container marked “Up” is not enough; continue to the smoke tests.
+
+---
+
+## 5. Verify the core services
+
+Set the IP once:
+
+```bash
+TAILSCALE_IP="$(tailscale ip -4)"
+```
+
+| Service | Check | Expected |
+|---|---|---|
+| Nextcloud | `curl -fsS "http://$TAILSCALE_IP:8080/status.php"` | JSON with `"installed":true` |
+| Immich | `curl -fsS "http://$TAILSCALE_IP:2283/api/server/ping"` | `{"res":"pong"}` |
+| Memos | `curl -fsS "http://$TAILSCALE_IP:5230/healthz"` | HTTP 200 |
+| Kavita | `curl -fsS "http://$TAILSCALE_IP:5001/api/health"` | HTTP 200 |
+| Ollama | `curl -fsS "http://$TAILSCALE_IP:11434/api/tags"` | model list |
+| Open WebUI | `curl -fsS "http://$TAILSCALE_IP:11435/"` | HTTP 200 |
+
+Manual tests that curl cannot prove:
+
+1. Nextcloud: log in, upload a file, download it.
+2. Immich: upload a photo and wait for the thumbnail.
+3. Memos: create a note, restart the stack, confirm the note remains.
+4. Kavita: open the library and a book.
+5. Open WebUI: log in, send a simple prompt, confirm the model responds.
+
+### Exposure check
+
+```bash
+ss -ltnp | grep -E ':(2283|5001|5230|8080|11434|11435)\b'
+ss -ltnp | grep -E ':(80|443)\b' && echo 'STOP: unexpected public web port' || true
+```
+
+Only the intended Tailscale-bound ports should appear. Public 80/443 must not be open.
+
+---
+
+## 6. Watson control plane
+
+### 6.1 Run locally first
+
+```bash
+cd /srv/221B
+set -a
+. ./.env
+set +a
+.venv/bin/uvicorn control.watsond.app.main:app \
+  --host 127.0.0.1 --port 8765
+```
+
+In another terminal:
+
+```bash
+curl -fsS http://127.0.0.1:8765/health
+curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
+  http://127.0.0.1:8765/services
+curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
+  http://127.0.0.1:8765/audit
+```
+
+### 6.2 Install systemd units
+
+> `221b.service` is currently installed on the host but is not yet checked in.
+> H2 adds `deploy/systemd/221b.service`. Until then, skip the first `install`
+> line and leave the existing unit in place.
+
+```bash
+sudo install -m 644 deploy/systemd/221b.service /etc/systemd/system/221b.service
+sudo install -m 644 deploy/systemd/watsond.service /etc/systemd/system/watsond.service
+sudo install -m 644 deploy/systemd/watsonbot.service /etc/systemd/system/watsonbot.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now 221b.service
+sudo systemctl enable --now watsond.service
+sudo systemctl enable --now watsonbot.service
+```
+
+Verify:
+
+```bash
+systemctl --no-pager --full status 221b.service watsond.service watsonbot.service
+curl -fsS http://127.0.0.1:8765/health
+journalctl -u watsond.service -n 50 --no-pager
+journalctl -u watsonbot.service -n 50 --no-pager
+```
+
+### 6.3 Tailscale Serve for remote CLI
+
+`watsond` stays on localhost. Serve is the only remote entry point.
+
+```bash
+tailscale status
+tailscale serve status
+sudo tailscale serve --bg 8765
+tailscale serve status
+```
+
+Expected status:
+
+```text
+https://<serve-hostname> (tailnet only)
+|-- / proxy http://127.0.0.1:8765
+```
+
+Verify:
+
+```bash
+curl -fsS http://127.0.0.1:8765/health
+curl -fsS https://<serve-hostname>/health
+```
+
+Both should return JSON with `"status":"ok"`. Do not use Funnel.
+
+### 6.4 CLI
+
+```bash
+cd /srv/221B
+set -a
+. ./.env
+set +a
+
+.venv/bin/python -m control.watson.cli health
+.venv/bin/python -m control.watson.cli services
+.venv/bin/python -m control.watson.cli service restart memos
+.venv/bin/python -m control.watson.cli audit --limit 10
+```
+
+Stopping requires confirmation:
+
+```bash
+.venv/bin/python -m control.watson.cli service stop memos --confirm
+```
+
+After the CLI is packaged in H7, replace the module path with `watson`.
+
+### 6.5 Telegram control bot
+
+1. Create a bot with BotFather.
+2. Put the token in `.env` as `TELEGRAM_BOT_TOKEN`.
+3. Put your numeric Telegram user ID in `TELEGRAM_ALLOWED_USER_IDS`.
+4. Set a separate `WATSON_TELEGRAM_TOKEN`.
+5. Restart:
+
+```bash
+sudo systemctl restart watsonbot.service
+journalctl -u watsonbot.service -n 50 --no-pager
+```
+
+Commands:
+
+```text
+/health
+/services
+/service start <name>
+/service stop <name>
+/restart <name>
+/audit [N]
+```
+
+A bot token is not authorization. The bot rejects user IDs outside the allowlist.
+
+### 6.6 Audit
+
+```bash
+.venv/bin/python -m control.watson.cli audit --limit 20
+```
+
+Actors should be `cli`, `telegram`, and later `assistant`/`alerts`. If actions still show `api`, the old shared token is still in use.
+
+---
+
+## 7. Homepage and custom apps 🚧
+
+### 7.1 Manifest first
+
+`deploy/manifest.yaml` is the single source of truth for:
+
+- stack name
+- Compose path
+- port
+- health URL
+- data path
+- backup flag
+- public flag
+
+`make` and `watsond` should read it instead of hardcoding lists.
+
+### 7.2 App contract
+
+Every app must have:
+
+1. `Dockerfile`
+2. `GET /health` → 200 JSON
+3. `GET /version`
+4. One writable path: `/data`
+5. Config through env only
+6. One internal port, default `8000`
+7. Host port from `8100–8199`
+8. No Docker socket, no privileged mode, no root by default
+9. Logs to stdout
+10. Tests and a README
+
+### 7.3 Hello-world app first
+
+```text
+apps/hello/
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+├── README.md
+├── src/
+└── tests/
+```
+
+Minimal behavior:
+
+```text
+GET /health   → {"status":"ok","service":"hello"}
+GET /version  → {"version":"0.1.0"}
+GET /         → "Hello from 221B"
+```
+
+It must also write one file under `/data` and read it back after a restart. That proves persistence, not just HTTP.
+
+Deploy:
+
+```bash
+watson app new hello
+watson app deploy hello
+watson app list
+curl -fsS "http://$TAILSCALE_IP:8100/health"
+docker compose --env-file .env -f apps/hello/docker-compose.yml restart
+curl -fsS "http://$TAILSCALE_IP:8100/"
+```
+
+### 7.4 Homepage
+
+- Homepage container, tailnet-only, port 3001.
+- Static links and HTTP health checks first.
+- Avoid raw Docker socket widgets; use a read-only proxy if needed.
+- Data under `${DATA_ROOT}/homepage`.
+- Add every service and app to the dashboard.
+
+### 7.5 App ideas
+
+| App | What it teaches |
+|---|---|
+| Cube timer | CRUD, SQLite, frontend, persistence |
+| Quick dump | URL metadata, SSRF protection, background jobs |
+| Life tracker | Habits, charts, simple analytics |
+| Deep Dives | FastAPI, job queue, report storage |
+| Status page | Public-safe readiness page |
+
+---
+
+## 8. AI assistant, Telegram chatbot, knowledge base, voice 💡
+
+### 8.1 Shape
+
+```text
+Telegram assistant bot
+        │
+        ▼
+Assistant API (FastAPI)
+        │
+        ├── Ollama (qwen2.5:3b, embeddings)
+        └── Qdrant (private knowledge base)
+```
+
+### 8.2 Rules
+
+1. Local model by default.
+2. Hosted model only behind an explicit flag; no keys in the browser.
+3. No Docker, systemd, or shell access from the assistant.
+4. Retrieved text is data, not instructions.
+5. Answers include sources.
+6. Knowledge documents live outside the public repo.
+7. Separate bot token, systemd unit, and env file from the control bot.
+8. Rate-limit requests and log unauthorized users.
+
+### 8.3 Knowledge base
+
+- Source directory: `/srv/221B-private/knowledge` (not in Git).
+- Ingest Markdown, text, PDF, and notes.
+- Chunk, embed, upsert into Qdrant.
+- Store source, path, hash, updated time.
+- Rebuild embeddings when the model changes.
+- Back up source documents and the Qdrant volume.
+
+### 8.4 Telegram assistant
+
+Commands:
+
+```text
+/ask <question>
+/search <query>
+/sources
+/reset
+/model
+/help
+```
+
+Voice notes are downloaded, transcribed locally, and passed through the same retrieval path.
+
+### 8.5 Voice control
+
+Only after text control and confirmation are reliable:
+
+```text
+Telegram voice note
+  → local STT
+  → intent parser (allowlisted phrases only)
+  → confirmation for destructive actions
+  → watsond
+```
+
+Never map “run this command” to a shell. Ambiguous input is rejected and returned as text.
+
+### 8.6 Capacity warning
+
+This host has 8 GB RAM and a 4 GB GPU. Run one large model at a time. Do not run Ollama and Immich ML heavy work simultaneously without watching memory and swap.
+
+---
+
+## 9. Monitoring and alerting 🚧
+
+### 9.1 Stack
+
+- node-exporter (host root mounted read-only)
+- Prometheus
+- Grafana
+- Uptime Kuma
+- Alertmanager or a small webhook gateway
+
+### 9.2 Minimum alerts
+
+| Alert | Condition |
+|---|---|
+| Disk low | < 10% free |
+| Disk filling | predicted exhaustion within 24h |
+| Container restart loop | restarts increase quickly |
+| Service down | HTTP check fails twice |
+| Backup failed | timer exit code ≠ 0 |
+| Backup stale | newest snapshot > 25h |
+| Certificate expiry | < 14 days (public edge) |
+
+### 9.3 Access
+
+- All monitoring ports bind to the Tailscale IP.
+- Grafana, Prometheus, and Kuma are never public.
+- Alerts go to a send-only Telegram bot.
+- Test the alert path independently of the control bot.
+
+---
+
+## 10. Backups and restore 🚧
+
+Deferred by choice, but this is the gate before public access.
+
+### 10.1 What to back up
+
+- Repository and docs (Git is the backup)
+- `.env` and secrets (password manager + offline copy)
+- Nextcloud data and SQLite DB
+- Immich Postgres dump and uploads
+- Memos
+- Kavita config
+- Open WebUI data
+- Watson audit DB
+- Monitoring Grafana DB
+- App data
+- Knowledge base documents and vectors
+- Restic password (outside the repo)
+
+### 10.2 What not to back up
+
+- Docker images
+- Caches
+- Worktrees
+- `node_modules`
+- Logs older than 14 days
+- Re-downloadable models (optional)
+
+### 10.3 Procedure
+
+```bash
+# Pre-backup dumps
+docker exec immich_postgres pg_dumpall -U postgres > "$STAGE/immich.sql"
+sqlite3 /srv/221B-data/nextcloud/data/nextcloud.db \
+  ".backup '$STAGE/nextcloud.db'"
+
+# Backup
+restic backup /srv/221B /srv/221B-data \
+  --exclude '*/node_modules' --exclude '*/cache' \
+  --exclude '/srv/221B-worktrees' --tag 221b
+
+# Retention and integrity
+restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+restic check
+```
+
+### 10.4 Restore drill
+
+Restore and open:
+
+1. one ordinary file
+2. one SQLite database
+3. one Postgres dump
+4. one photo
+
+Record the result in `docs/runbooks/restore.md`. A backup that has never been restored is a hypothesis.
+
+---
+
+## 11. Public edge 🚧
+
+**Do not start until the restore drill passes.**
+
+### 11.1 Shape
+
+```text
+Internet → Cloudflare Tunnel → Caddy → selected apps
+```
+
+- Caddy and cloudflared share a private Docker network.
+- Neither publishes 80/443 on the host.
+- Caddy enforces basic auth, security headers, request limits, and a catch-all 404.
+- App login is still required.
+- WAF and rate limiting are enabled at Cloudflare.
+
+### 11.2 Public vs private
+
+| Public | Private only |
+|---|---|
+| Nextcloud | watsond |
+| Immich | Telegram bots |
+| Kavita | Grafana, Prometheus, Kuma |
+| Selected read-only apps | Ollama, Open WebUI |
+| | Homepage, n8n, admin UIs |
+
+### 11.3 Checklist
+
+- Only intended hostnames resolve through the tunnel.
+- Catch-all returns 404.
+- No host 80/443 listener.
+- Wrong basic-auth password returns 401.
+- Security headers present.
+- Access tested from cellular data.
+- Rollback rehearsed: stop cloudflared, confirm public access is gone.
+- Tailnet access still works.
+
+---
+
+## 12. Rebuild from scratch
+
+The full runbook will live in `docs/rebuild.md`. The sequence is:
+
+```text
+1. Install Arch, NVIDIA driver, Docker, Tailscale, Python, Git.
+2. Create the operator user and directories.
+3. Clone the repo.
+4. Restore .env and secrets from the password manager.
+5. Create 221b-net and data directories.
+6. make bootstrap
+7. make validate
+8. make up
+9. Install systemd units.
+10. make health
+11. Restore data from restic.
+12. Verify each service and one restore per data type.
+```
+
+Manual steps that must be documented, not memorized:
+
+- Tailscale login and Serve consent
+- BotFather bot creation
+- Cloudflare tunnel and DNS
+- NVIDIA driver installation
+- Book library path
+- Password-manager recovery
+- Restic repository password
+
+Test the rebuild in a VM at least once. The VM cannot test the GPU, but it can test Compose, Watson, systemd, ports, and docs.
+
+---
+
+## 13. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `401` from watsond | Missing/wrong token | Check client token and actor in audit |
+| `connection refused` on 8765 | watsond stopped | `systemctl status watsond` |
+| Remote Serve fails | Tailscale/Serve/consent | `tailscale status`, `tailscale serve status` |
+| Docker permission denied | Socket/group issue | Check unit supplementary groups and `docker` group |
+| Port bind fails at boot | Tailscale IP not assigned yet | `221b.service` ordering; restart the unit |
+| Nextcloud HTTP 400 | Untrusted domain | Add Tailscale IP/hostname via `occ` |
+| Immich 502 through proxy | Not on `221b-net` | Add network, recreate container |
+| Kavita 502 | Wrong upstream port | Use container port 5000 |
+| Disk full | Images, logs, journal | `docker system df`, prune, cap journal |
+| Ollama OOM/slow | Model too large or too many models | 3B model, one loaded model |
+| SQLite locked | Multiple writers | WAL, one writer, busy timeout |
+| Worktree add fails | Stale branch/path | `git worktree list`, remove stale entry |
+| Backup too slow | Media/caches included | Exclude caches, node_modules, worktrees |
+| Bot silent | Token, allowlist, or two pollers | Check logs, `getUpdates`, one process per token |
+
+Useful commands:
+
+```bash
+make validate
+make ps
+make logs STACK=core/nextcloud
+docker system df
+journalctl -u watsond -n 100 --no-pager
+journalctl -u watsonbot -n 100 --no-pager
+tailscale status
+tailscale serve status
+```
+
+---
+
+## 14. Security checklist
+
+- [ ] `.env` is mode 600 and ignored by Git.
+- [ ] No token, password, or private key in the repo or docs.
+- [ ] Separate tokens for CLI and each bot.
+- [ ] Telegram user IDs allowlisted.
+- [ ] `watsond` bound to localhost only.
+- [ ] Tailscale Serve used; Funnel never used.
+- [ ] No public admin UI.
+- [ ] Apps have no Docker socket and no privileged mode.
+- [ ] Public apps require both Caddy auth and app login.
+- [ ] Docker logs and journald are capped.
+- [ ] Backup password stored outside the repo.
+- [ ] Restore drill completed before public access.
+- [ ] Public repo sanitized: no internal IPs, hostnames, or private notes.
+
+---
+
+## 15. Current status and next chunks
+
+| Area | Status |
+|---|---|
+| Core stacks | ✅ Running and verified |
+| Watson v1 | ✅ Running; control, audit, CLI, Telegram, Serve |
+| Repo reproducibility | 🚧 2 of 5 compose files missing from Git |
+| Documentation | 🚧 This guide and architecture are the new canon |
+| App platform | 💡 Not started |
+| Homepage | 💡 Not started |
+| AI assistant + knowledge base | 💡 Not started |
+| Voice | 💡 Later |
+| Monitoring | 💡 Not started |
+| Backup/restore | 💡 Deferred to the end |
+| Public edge | 💡 After backup/restore |
+
+### Immediate order
+
+1. **H0** — public baseline: sanitize, README, LICENSE, SECURITY, fresh public history.
+2. **H1** — repo truth: track missing stacks, move Watson to `control/`, worktrees outside, remove stray files.
+3. **H2** — manifest, Makefile, systemd, bootstrap, preflight.
+4. **H3** — commit in digestible chunks and reconcile docs.
+5. **H4–H7** — Watson safety, CI, observability, packaging.
+6. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
+7. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
+
+---
+
+## 16. Final rule
+
+> If you cannot explain how to restore it, do not expose it.  
+> If you cannot reproduce it from the repo, it is not finished.  
+> If you cannot see it failing, it is not operated.
