@@ -61,7 +61,7 @@ if [[ -n "${WATSON_CLI_TOKEN:-}" && -n "${WATSON_TELEGRAM_TOKEN:-}" ]]; then
   fi
 fi
 if [[ -n "${WATSON_API_TOKEN:-}" ]]; then
-  warn "legacy WATSON_API_TOKEN is set; remove it after all clients migrate"
+  warn "legacy WATSON_API_TOKEN is set but no longer accepted; remove it from .env"
 fi
 
 if [[ -f deploy/manifest.yaml ]]; then

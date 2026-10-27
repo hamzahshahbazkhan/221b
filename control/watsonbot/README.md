@@ -20,8 +20,9 @@ Install and run:
 ```
 
 Available commands are `/health`, `/services`, `/service start <name>`,
-`/service stop <name>`, `/restart <name>`, and `/audit`. Stopping is protected
-by the explicit command form and the daemon's confirmation header. The bot
-registers these commands with Telegram, so typing `/` displays the command
-menu.
+`/service stop <name>`, `/confirm stop <name>`, `/restart <name>`, and
+`/audit`. Stopping is a two-step operation: `/service stop` creates a
+60-second pending request and `/confirm stop` executes it. The daemon also
+requires its confirmation header. The bot registers these commands with
+Telegram, so typing `/` displays the command menu.
 Only the configured Telegram user IDs are accepted.

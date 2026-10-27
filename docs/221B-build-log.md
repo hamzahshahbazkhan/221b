@@ -154,14 +154,16 @@ kavita
 local_ai
 ```
 
-The daemon constructs Docker Compose commands from this fixed map. It never
+The daemon initially constructed Docker Compose commands from a fixed stack
+map. It now reads the same allowlist from `deploy/manifest.yaml`. It never
 accepts a shell string, arbitrary path, or arbitrary Compose file from a
 request.
 
 ### Authentication and audit logging
 
 The health endpoint is available to localhost monitoring. Control endpoints
-require the bearer token in `WATSON_API_TOKEN`.
+require a configured bearer token. The original shared `WATSON_API_TOKEN` was
+later replaced by separate CLI and Telegram tokens; the old token is rejected.
 
 The audit database records successful actions and failed authentication
 attempts. It uses SQLite WAL mode and a busy timeout for normal concurrent
@@ -382,3 +384,20 @@ through temporary compatibility symlinks under `apps/` until the units in
 `deploy/systemd/` are reinstalled. This is documented in
 `deploy/systemd/README.md`.
 
+
+## Watson safety (2026-10-27)
+
+- CLI and Telegram client timeouts increased to 120 seconds so they outlast the
+  daemon's 60-second Compose timeout plus the 45-second state check.
+- Telegram stop is now two-step: `/service stop <name>` creates a 60-second
+  pending request, and `/confirm stop <name>` executes it.
+- The daemon and clients require their own configured tokens. The old shared
+  `WATSON_API_TOKEN` fallback is rejected.
+- `/docs`, `/redoc`, and `/openapi.json` are disabled.
+- The audit database is created and repaired to mode `600`; the systemd units
+  use `UMask=0077`.
+- The test suite covers the manifest, strict tokens, disabled OpenAPI, and the
+  Telegram token requirement: 17 tests passing.
+
+These changes are committed but not live until `watsond.service` and
+`watsonbot.service` are restarted from the reviewed units.

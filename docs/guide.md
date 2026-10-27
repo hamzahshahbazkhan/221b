@@ -311,11 +311,14 @@ Commands:
 /services
 /service start <name>
 /service stop <name>
+/confirm stop <name>
 /restart <name>
 /audit [N]
 ```
 
-A bot token is not authorization. The bot rejects user IDs outside the allowlist.
+`/service stop <name>` does not stop anything. It creates a 60-second pending
+request; you must send `/confirm stop <name>` to execute it. A bot token is not
+authorization. The bot rejects user IDs outside the allowlist.
 
 ### 6.6 Audit
 
@@ -323,7 +326,8 @@ A bot token is not authorization. The bot rejects user IDs outside the allowlist
 .venv/bin/python -m control.watson.cli audit --limit 20
 ```
 
-Actors should be `cli`, `telegram`, and later `assistant`/`alerts`. If actions still show `api`, the old shared token is still in use.
+Actors should be `cli`, `telegram`, and later `assistant`/`alerts`. The legacy
+`api` actor and shared token are no longer accepted.
 
 ---
 
@@ -703,6 +707,7 @@ tailscale serve status
 |---|---|
 | Core stacks | ✅ Running and verified |
 | Watson v1 | ✅ Running; control, audit, CLI, Telegram, Serve |
+| Watson safety v2 | ✅ Code and tests ready; restart pending |
 | Repo reproducibility | ✅ All five Compose stacks tracked |
 | Documentation | ✅ This guide and architecture are the new canon |
 | Manifest and bootstrap | ✅ Manifest-driven Makefile, preflight, health checks |
@@ -719,10 +724,11 @@ tailscale serve status
 1. **H0** — ✅ public baseline: sanitize, README, LICENSE, SECURITY, fresh public history.
 2. **H1** — ✅ repo truth: track missing stacks, move Watson to `control/`, worktrees outside, remove stray files.
 3. **H2** — ✅ manifest, Makefile, systemd, bootstrap, preflight.
-4. **H3** — commit in digestible chunks and reconcile docs.
-5. **H4–H7** — Watson safety, CI, observability, packaging.
-6. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
-7. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
+4. **H3** — ✅ commit in digestible chunks and reconcile docs.
+5. **H4** — ✅ Watson safety code and tests; restart the units to deploy.
+6. **H5–H7** — CI, observability, packaging.
+7. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
+8. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
 
 ---
 

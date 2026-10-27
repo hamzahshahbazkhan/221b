@@ -216,10 +216,10 @@ All core HTTP checks currently return 200. Nextcloud cron runs every five minute
 | `watsond` | FastAPI, `127.0.0.1:8765`, systemd enabled |
 | `watson` CLI | Health, services, start/stop/restart, audit |
 | `watsonbot` | Telegram control bot, user allowlist, systemd enabled |
-| Audit | SQLite WAL, actors `cli`, `telegram`, `api` |
-| Tokens | Separate CLI and Telegram client tokens; old shared token still present as migration fallback |
+| Audit | SQLite WAL, actors `cli`, `telegram`; legacy `api` retired |
+| Tokens | Separate CLI and Telegram client tokens; old shared token is rejected |
 | Remote access | Tailscale Serve HTTPS works; `/health` returns 200 |
-| Tests | 14 passing |
+| Tests | 17 passing |
 | Boot | `221b.service` starts Compose stacks after Tailscale and Docker |
 
 ### Known current gaps
@@ -227,9 +227,8 @@ All core HTTP checks currently return 200. Nextcloud cron runs every five minute
 - The running host's installed systemd units still use the v1 `apps/` import
   paths through temporary compatibility symlinks until they are reinstalled
   from `deploy/systemd/`.
-- Watson clients can time out on slow valid actions.
-- Telegram stop is not human-confirmed.
-- FastAPI docs and the OpenAPI schema are exposed through Serve.
+- The v2 Watson safety changes are committed but not live until `watsond` and
+  `watsonbot` are restarted.
 - Disk, journal, and Docker log growth are not bounded.
 - Backup destination is deferred, so data loss remains an accepted risk.
 
@@ -724,7 +723,8 @@ This is why the backup gate exists.
 
 - Tokens are random, separate, and stored in `.env`/`/etc/221b/*.env` mode 600.
 - Never reuse the Immich DB password as an API token.
-- Remove migration fallbacks after all clients move.
+- Remove migration fallbacks after all clients move; the old shared token is
+  rejected by current code.
 
 ### 9.4 Public exposure rules
 
@@ -894,8 +894,8 @@ Rules:
 | H0 | ✅ Public baseline: sanitize docs, remove private notes, README/LICENSE/SECURITY, fresh public history | Safe to publish |
 | H1 | ✅ Repo truth: fix `.gitignore`, track missing stacks, move Watson to `control/`, move worktrees outside, remove stray files | Fresh clone rebuilds |
 | H2 | ✅ Manifest + Makefile + systemd: `deploy/manifest.yaml`, `221b.service`, bootstrap, preflight, restart-all, doctor | One source of truth |
-| H3 | Commit outstanding work and reconcile docs/build log | Clean tree, executable docs |
-| H4 | Watson safety: timeouts, two-step stop, token validation, remove fallback, audit perms, disable docs | Safe daily operation |
+| H3 | ✅ Commit outstanding work and reconcile docs/build log | Clean tree, executable docs |
+| H4 | ✅ Watson safety: timeouts, two-step stop, token validation, remove fallback, audit perms, disable docs | Safe daily operation |
 | H5 | Tests + CI | Public repo credibility |
 | H6 | Watson observability: metrics, logs, disk, version, retention | See failures |
 | H7 | CLI packaging and remote install | Use from other machines |
