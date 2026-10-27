@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-from .manifest import ManifestError, stack_paths
+from .manifest import ManifestError, ROOT, stack_paths
 
 
-ROOT = Path(os.environ.get("WATSON_ROOT", "/srv/221B"))
 STACK_LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 

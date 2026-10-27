@@ -9,7 +9,9 @@ from typing import Any
 import yaml
 
 
-ROOT = Path(os.environ.get("WATSON_ROOT", "/srv/221B")).resolve()
+ROOT = Path(
+    os.environ.get("WATSON_ROOT", str(Path(__file__).resolve().parents[3]))
+).resolve()
 MANIFEST_PATH = Path(
     os.environ.get("WATSON_MANIFEST", str(ROOT / "deploy" / "manifest.yaml"))
 )
