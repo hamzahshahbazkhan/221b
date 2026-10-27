@@ -1,32 +1,66 @@
-# Watson systemd services
+# systemd services
 
-These units make the current v1 persistent across terminal exits and reboots:
+The repository owns three units:
 
-- `watsond.service` runs the authenticated FastAPI control daemon on localhost port 8765.
+- `221b.service` starts every stack in `deploy/manifest.yaml` at boot.
+- `watsond.service` runs the authenticated FastAPI control daemon on
+  `127.0.0.1:8765`.
 - `watsonbot.service` runs the single Telegram bot and depends on `watsond`.
 
-They intentionally run as the existing `dpr` account because that account owns
-the repository, `.env`, SQLite directory, and currently has access to the Docker
-socket through the `nobody` group on this host.
+The Watson units run as the existing `dpr` account because that account owns
+the repository, `.env`, and the SQLite directory, and has Docker access through
+the host's Docker group.
 
-Install them from `/srv/221B`:
+## Install
+
+From `/srv/221B`:
 
 ```bash
+sudo install -m 644 deploy/systemd/221b.service /etc/systemd/system/221b.service
 sudo install -m 644 deploy/systemd/watsond.service /etc/systemd/system/watsond.service
 sudo install -m 644 deploy/systemd/watsonbot.service /etc/systemd/system/watsonbot.service
 sudo systemctl daemon-reload
+sudo systemctl enable --now 221b.service
 sudo systemctl enable --now watsond.service
 sudo systemctl enable --now watsonbot.service
 ```
 
-Verify:
+## Verify
 
 ```bash
-systemctl --no-pager --full status watsond.service watsonbot.service
+systemctl --no-pager --full status 221b.service watsond.service watsonbot.service
 curl -fsS http://127.0.0.1:8765/health
 journalctl -u watsond.service -n 50 --no-pager
 journalctl -u watsonbot.service -n 50 --no-pager
+make doctor
+make health
 ```
+
+## Upgrading a v1 host
+
+The control plane moved from `apps/` to `control/`. The running v1 host keeps
+temporary compatibility symlinks under `apps/` until the units above are
+reinstalled. After installing the new units, remove those symlinks and restart
+the units.
+
+If `WATSON_DB_PATH` points at `/srv/221B-data/watsond/watsond.db`, copy the
+existing database before restarting:
+
+```bash
+mkdir -p /srv/221B-data/watsond
+.venv/bin/python - <<'PY'
+import sqlite3
+src = sqlite3.connect("/srv/221B/data/watsond.db")
+dst = sqlite3.connect("/srv/221B-data/watsond/watsond.db")
+src.backup(dst)
+dst.close()
+src.close()
+PY
+chmod 700 /srv/221B-data/watsond
+```
+
+Then update `WATSON_DB_PATH` in `.env`, reinstall the unit, and restart
+`watsond.service`.
 
 If the Docker socket group changes, replace `SupplementaryGroups=nobody` in
 `watsond.service` with the group that grants the `dpr` account Docker access.

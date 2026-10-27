@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+PASS=0
+FAIL=0
+WARN=0
+
+ok()   { printf 'PASS %s\n' "$*"; PASS=$((PASS + 1)); }
+bad()  { printf 'FAIL %s\n' "$*" >&2; FAIL=$((FAIL + 1)); }
+warn() { printf 'WARN %s\n' "$*"; WARN=$((WARN + 1)); }
+
+need() {
+  if command -v "$1" >/dev/null 2>&1; then
+    ok "command available: $1"
+  else
+    bad "missing command: $1"
+  fi
+}
+
+need docker
+need git
+need curl
+need python3
+need tailscale
+
+if [[ -f .env ]]; then
+  ok ".env exists"
+  mode="$(stat -c '%a' .env 2>/dev/null || echo unknown)"
+  if [[ "$mode" == "600" ]]; then
+    ok ".env mode is 600"
+  else
+    bad ".env mode is $mode; run: chmod 600 .env"
+  fi
+  # shellcheck disable=SC1091
+  set -a
+  . ./.env
+  set +a
+else
+  bad ".env is missing; run: make bootstrap"
+fi
+
+for var in DATA_ROOT TAILSCALE_IP TZ PUID PGID NEXTCLOUD_ADMIN_PASSWORD \
+           IMMICH_DB_PASSWORD KAVITA_TOKEN_KEY WATSON_CLI_TOKEN \
+           WATSON_TELEGRAM_TOKEN WATSON_DB_PATH TELEGRAM_BOT_TOKEN \
+           TELEGRAM_ALLOWED_USER_IDS; do
+  if [[ -n "${!var:-}" ]]; then
+    ok "environment variable set: $var"
+  else
+    bad "environment variable missing or empty: $var"
+  fi
+done
+
+if [[ -n "${WATSON_CLI_TOKEN:-}" && -n "${WATSON_TELEGRAM_TOKEN:-}" ]]; then
+  if [[ "$WATSON_CLI_TOKEN" == "$WATSON_TELEGRAM_TOKEN" ]]; then
+    bad "WATSON_CLI_TOKEN and WATSON_TELEGRAM_TOKEN must differ"
+  else
+    ok "Watson client tokens are distinct"
+  fi
+fi
+if [[ -n "${WATSON_API_TOKEN:-}" ]]; then
+  warn "legacy WATSON_API_TOKEN is set; remove it after all clients migrate"
+fi
+
+if [[ -f deploy/manifest.yaml ]]; then
+  ok "deploy/manifest.yaml exists"
+else
+  bad "deploy/manifest.yaml is missing"
+fi
+
+if docker info >/dev/null 2>&1; then
+  ok "Docker daemon is reachable"
+else
+  bad "Docker daemon is not reachable"
+fi
+
+if docker compose version >/dev/null 2>&1; then
+  ok "Docker Compose plugin is available"
+else
+  bad "Docker Compose plugin is not available"
+fi
+
+if docker network inspect 221b-net >/dev/null 2>&1; then
+  ok "Docker network 221b-net exists"
+else
+  warn "Docker network 221b-net is missing; run: make network"
+fi
+
+if tailscale ip -4 >/dev/null 2>&1; then
+  ok "Tailscale is up"
+else
+  bad "Tailscale is not up or not installed"
+fi
+
+if [[ -n "${DATA_ROOT:-}" ]]; then
+  if [[ -d "$DATA_ROOT" && -w "$DATA_ROOT" ]]; then
+    ok "DATA_ROOT exists and is writable"
+  else
+    bad "DATA_ROOT is missing or not writable: $DATA_ROOT"
+  fi
+  free_kb="$(df -Pk "$DATA_ROOT" 2>/dev/null | awk 'NR==2 {print $4}')"
+  if [[ -n "$free_kb" && "$free_kb" -gt 10485760 ]]; then
+    ok "at least 10 GiB free under DATA_ROOT"
+  else
+    bad "less than 10 GiB free under DATA_ROOT"
+  fi
+fi
+
+if [[ -n "${WATSON_DB_PATH:-}" ]]; then
+  db_parent="$(dirname "$WATSON_DB_PATH")"
+  if [[ -d "$db_parent" && -w "$db_parent" ]]; then
+    ok "Watson database directory exists and is writable"
+  else
+    warn "Watson database directory is missing; create it during migration: $db_parent"
+  fi
+fi
+
+for unit in docker.service tailscaled.service; do
+  if systemctl is-active --quiet "$unit" 2>/dev/null; then
+    ok "systemd unit active: $unit"
+  else
+    bad "systemd unit not active: $unit"
+  fi
+done
+
+for unit in 221b.service watsond.service watsonbot.service; do
+  if systemctl is-active --quiet "$unit" 2>/dev/null; then
+    ok "systemd unit active: $unit"
+  else
+    warn "systemd unit not active: $unit"
+  fi
+done
+
+printf '\npreflight: %d passed, %d failed, %d warnings\n' "$PASS" "$FAIL" "$WARN"
+[[ "$FAIL" -eq 0 ]]

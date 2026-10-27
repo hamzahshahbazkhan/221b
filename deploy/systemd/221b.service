@@ -1,0 +1,16 @@
+[Unit]
+Description=221B Compose stacks
+Requires=tailscaled.service docker.service
+After=network-online.target tailscaled.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/221B
+ExecStart=/usr/bin/make up
+ExecStop=/usr/bin/make down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
