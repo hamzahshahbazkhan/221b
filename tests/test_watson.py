@@ -7,7 +7,14 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 
 from control.watsond.app import audit, services
-from control.watsond.app.main import app, health, require_token, service_action
+from control.watsond.app.main import (
+    app,
+    health,
+    metrics,
+    require_token,
+    service_action,
+    version,
+)
 
 
 class WatsonTests(unittest.TestCase):
@@ -15,6 +22,20 @@ class WatsonTests(unittest.TestCase):
         result = health()
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["service"], "watsond")
+        self.assertEqual(result["version"], "0.2.0")
+        self.assertIsInstance(result["uptime_seconds"], int)
+
+    def test_version_reports_manifest_count(self):
+        self.assertEqual(
+            version(),
+            {"service": "watsond", "version": "0.2.0", "manifest_stacks": 5},
+        )
+
+    def test_metrics_are_prometheus_compatible(self):
+        body = metrics("cli").body.decode()
+        self.assertIn("watsond_up 1", body)
+        self.assertIn("watsond_manifest_stacks 5", body)
+        self.assertIn('watsond_info{version="0.2.0"} 1', body)
 
     def test_authentication_accepts_only_configured_token(self):
         with patch.dict(

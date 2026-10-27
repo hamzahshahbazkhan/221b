@@ -3,17 +3,21 @@
 from datetime import datetime, timezone
 import hmac
 import os
+import time
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .audit import recent, record
+from .manifest import ManifestError, stack_entries
 from .services import ComposeError, UnknownServiceError, change_service, list_services
 
 
+VERSION = "0.2.0"
+STARTED_AT = time.monotonic()
 app = FastAPI(
     title="watsond",
-    version="0.2.0",
+    version=VERSION,
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -50,14 +54,59 @@ def require_token(
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, object]:
     """Return a small liveness response for monitoring and later bot use."""
 
     return {
         "status": "ok",
         "service": "watsond",
+        "version": VERSION,
+        "uptime_seconds": int(time.monotonic() - STARTED_AT),
         "time": datetime.now(timezone.utc).isoformat(),
     }
+
+
+@app.get("/version")
+def version() -> dict[str, object]:
+    """Return stable build and manifest metadata without exposing secrets."""
+
+    try:
+        stack_count = len(stack_entries())
+    except ManifestError:
+        stack_count = 0
+    return {
+        "service": "watsond",
+        "version": VERSION,
+        "manifest_stacks": stack_count,
+    }
+
+
+@app.get("/metrics")
+def metrics(_: str = Depends(require_token)) -> Response:
+    """Expose a small Prometheus-compatible metric set."""
+
+    try:
+        stack_count = len(stack_entries())
+    except ManifestError:
+        stack_count = 0
+    lines = [
+        "# HELP watsond_up Whether watsond is running.",
+        "# TYPE watsond_up gauge",
+        "watsond_up 1",
+        "# HELP watsond_uptime_seconds Seconds since watsond started.",
+        "# TYPE watsond_uptime_seconds gauge",
+        f"watsond_uptime_seconds {int(time.monotonic() - STARTED_AT)}",
+        "# HELP watsond_manifest_stacks Number of stacks in the deploy manifest.",
+        "# TYPE watsond_manifest_stacks gauge",
+        f"watsond_manifest_stacks {stack_count}",
+        "# HELP watsond_info Build information.",
+        "# TYPE watsond_info gauge",
+        f'watsond_info{{version="{VERSION}"}} 1',
+    ]
+    return Response(
+        "\n".join(lines) + "\n",
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
 
 
 @app.get("/services")
