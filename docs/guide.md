@@ -781,7 +781,8 @@ Test the rebuild in a VM at least once. The VM cannot test the GPU, but it can t
 | `connection refused` on 8765 | watsond stopped | `systemctl status watsond` |
 | Remote Serve fails | Tailscale/Serve/consent | `tailscale status`, `tailscale serve status` |
 | Docker permission denied | Socket/group issue | Check unit supplementary groups and `docker` group |
-| Port bind fails at boot | Tailscale IP not assigned yet | `221b.service` ordering; restart the unit |
+| Port bind fails at boot | Tailscale IP not assigned yet | `make up` waits for the IP; see 13.1 |
+| Containers "Up" but no ports | Detached network sandbox | `make repair`, then `make health` |
 | Nextcloud HTTP 400 | Untrusted domain | Add Tailscale IP/hostname via `occ` |
 | Immich 502 through proxy | Not on `221b-net` | Add network, recreate container |
 | Kavita 502 | Wrong upstream port | Use container port 5000 |
@@ -791,6 +792,35 @@ Test the rebuild in a VM at least once. The VM cannot test the GPU, but it can t
 | Worktree add fails | Stale branch/path | `git worktree list`, remove stale entry |
 | Backup too slow | Media/caches included | Exclude caches, node_modules, worktrees |
 | Bot silent | Token, allowlist, or two pollers | Check logs, `getUpdates`, one process per token |
+
+### 13.1 Boot-time port binding
+
+`221b.service` starts after `tailscaled.service`, but the daemon reports
+active before it assigns the Tailscale address. Docker cannot bind a published
+port such as `$TAILSCALE_IP:8080` until that address exists on `tailscale0`, so
+`make up` waits up to 120 seconds for the address from `.env` before starting
+any stack.
+
+Check that the address is present and that the wait passes:
+
+```bash
+TAILSCALE_IP="$(sed -n 's/^TAILSCALE_IP=//p' .env | tr -d "\"' ")"
+ip -4 -o addr show | grep -Fw "$TAILSCALE_IP"
+make wait-tailscale
+```
+
+If containers are already running but show no ports, a restart is not enough.
+Recreate them, then verify:
+
+```bash
+make repair
+make health
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+```
+
+`make repair` recreates every stack with `--force-recreate`. Data lives in
+bind mounts and named volumes, so the recreation does not delete it. Use
+`make up` for normal starts and `make repair` only for detached networking.
 
 Useful commands:
 

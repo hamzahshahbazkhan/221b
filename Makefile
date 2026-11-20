@@ -11,7 +11,7 @@ STACK ?= core/nextcloud
 CORE_STACKS := core/nextcloud core/immich core/memos modules/kavita
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap doctor validate check-core network up down ps logs pull restart restart-all health disk test
+.PHONY: help bootstrap doctor validate check-core network wait-tailscale up repair down ps logs pull restart restart-all health disk test
 
 help:
 	@printf '%s\n' \
@@ -21,6 +21,7 @@ help:
 	  '  make doctor       Run host and secret preflight checks' \
 	  '  make validate     Validate the manifest and every Compose file' \
 	  '  make up           Start every manifest stack' \
+	  '  make repair       Recreate every stack after a network change' \
 	  '  make down         Stop every manifest stack' \
 	  '  make restart-all  Restart every manifest stack' \
 	  '  make restart STACK=core/memos  Restart one stack' \
@@ -57,11 +58,21 @@ validate: check-core
 network:
 	@docker network inspect 221b-net >/dev/null 2>&1 || docker network create 221b-net
 
-up: check-core network
+wait-tailscale:
+	@bash $(ROOT)/scripts/wait-tailscale.sh
+
+up: check-core network wait-tailscale
 	@set -e; \
 	for d in $(STACKS); do \
 	  echo "==> up $$d"; \
 	  $(COMPOSE) -f $$d/docker-compose.yml up -d --remove-orphans; \
+	done
+
+repair: check-core network wait-tailscale
+	@set -e; \
+	for d in $(STACKS); do \
+	  echo "==> recreate $$d"; \
+	  $(COMPOSE) -f $$d/docker-compose.yml up -d --force-recreate --remove-orphans; \
 	done
 
 down: check-core

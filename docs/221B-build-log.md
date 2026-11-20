@@ -454,3 +454,20 @@ log limits apply when containers are next recreated. The new `/version` and
   internal names, least privilege, manifest as source of truth, and small
   scoped changes.
 - Added a standard runbook shape and a pre-completion checklist.
+
+## Boot-order port binding (2026-11-20)
+
+- Found the stacks unreachable: `make health` was 0/6 even though the
+  containers reported "Up". `immich_server` was stuck in `Created`.
+- Root cause: `221b.service` ran `make up` after `tailscaled.service` was
+  active but before the Tailscale IPv4 address was assigned to `tailscale0`.
+  Docker returned `cannot assign requested address` when binding the published
+  port. The `set -e` loop then left the remaining stacks running without a
+  network endpoint.
+- `make up` now waits up to 120 seconds for the `.env` `TAILSCALE_IP` to
+  appear on a local interface before starting any stack.
+- Added `make repair` to force-recreate every stack when containers are
+  already running but detached. A plain restart does not reattach them.
+- Verified: `make health` 6/6, `make doctor` clean, `make test` 20 tests.
+- Remaining gap: the wait covers boot. A Docker daemon restart while Tailscale
+  is down can still detach live containers; use `make repair` in that case.
