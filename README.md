@@ -2,7 +2,7 @@
 
 A private, reproducible, single-node homelab that is operated from a phone or a laptop without exposing admin surfaces to the internet.
 
-221B is built around **Docker Compose**, **Tailscale**, **FastAPI**, **SQLite**, and **local AI**. It is also a learning platform and portfolio project: the interesting part is not how many containers it runs, but the architecture, boundaries, and recovery path.
+221B is built around **Docker Compose**, **Tailscale**, **FastAPI**, **SQLite**, and **local AI**. It is also a learning platform: the interesting part is not how many containers it runs, but the architecture, boundaries, and recovery path.
 
 > **Status:** working v1. Core services, Watson control plane, and private remote access are running. The public repository baseline and manifest-driven bootstrap are complete. App platform, homepage, monitoring, backups, public edge, AI assistant, and voice are planned chunks. See the [roadmap](#roadmap).
 
@@ -10,12 +10,12 @@ A private, reproducible, single-node homelab that is operated from a phone or a 
 
 ## Documentation
 
-| Document | Purpose |
-|---|---|
-| [Architecture](docs/architecture.md) | Complete system design: access, control, services, apps, AI, data, security, operations, recovery |
-| [Build & Operations Guide](docs/guide.md) | Canonical end-to-end build, run, verify, and rebuild guide |
-| [Build Log](docs/221B-build-log.md) | Human record of what was built, what broke, and what remains |
-| [AGENTS.md](AGENTS.md) | Working agreement for coding agents and contributors |
+| Document                                  | Purpose                                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [Architecture](docs/architecture.md)      | Complete system design: access, control, services, apps, AI, data, security, operations, recovery |
+| [Build & Operations Guide](docs/guide.md) | Canonical end-to-end build, run, verify, and rebuild guide                                        |
+| [Build Log](docs/221B-build-log.md)       | Human record of what was built, what broke, and what remains                                      |
+| [AGENTS.md](AGENTS.md)                    | Working agreement for coding agents and contributors                                              |
 
 Markdown is the canonical format. Legacy HTML drafts are kept out of the public
 tree and are not extended.
@@ -89,16 +89,16 @@ The full design — trust boundaries, ports, data paths, token scopes, failure m
 
 ## What is running
 
-| Stack | Access | Purpose |
-|---|---|---|
-| Nextcloud | Tailscale | Files, calendar, contacts |
-| Immich | Tailscale | Photos and videos |
-| Memos | Tailscale | Quick notes |
-| Kavita | Tailscale | Books and comics |
-| Ollama + Open WebUI | Tailscale | Local LLM and chat UI |
+| Stack                | Access                      | Purpose                     |
+| -------------------- | --------------------------- | --------------------------- |
+| Nextcloud            | Tailscale                   | Files, calendar, contacts   |
+| Immich               | Tailscale                   | Photos and videos           |
+| Memos                | Tailscale                   | Quick notes                 |
+| Kavita               | Tailscale                   | Books and comics            |
+| Ollama + Open WebUI  | Tailscale                   | Local LLM and chat UI       |
 | watsond + watson CLI | localhost / Tailscale Serve | Allowlisted service control |
-| watsonbot | Telegram | Private control bot |
-| 221b.service | systemd | Boot orchestration |
+| watsonbot            | Telegram                    | Private control bot         |
+| 221b.service         | systemd                     | Boot orchestration          |
 
 Private access is Tailscale-only. `watsond` stays on `127.0.0.1:8765`; remote CLI access goes through Tailscale Serve. Tailscale Funnel is never used.
 
@@ -195,23 +195,23 @@ Never commit `.env`, tokens, private keys, or real internal hostnames.
 
 ## Roadmap
 
-| Phase | Focus |
-|---|---|
-| H0 | ✅ Public baseline: sanitize docs, README, LICENSE, SECURITY, fresh public history |
-| H1 | ✅ Repo truth: track missing stacks, move Watson to `control/`, worktrees outside |
-| H2 | ✅ Manifest, Makefile, systemd, bootstrap, preflight |
-| H3 | ✅ Commit outstanding work; reconcile docs and build log |
-| H4 | ✅ Watson safety: timeouts, confirmed stops, strict tokens, no OpenAPI |
-| H5 | ✅ Tests and CI: 20 tests plus manifest and Compose validation |
-| H6 | ✅ Observability: JSON logs, metrics, `/version`, disk report, retention |
-| H7 | ✅ Single-file `watson` client; no package install |
-| H8–H11 | Monitoring, alerts, app platform, homepage, hello-world app, first real app |
-| H12–H14 | OpenCode worktrees, job queue, Deep Dives |
-| H15 | Local AI hardening |
-| H16 | Backup and restore (deferred by choice) |
-| H17 | Public edge (only after restore passes) |
-| H18 | Assistant bot, knowledge base, voice |
-| H19 | Portfolio polish and final audit |
+| Phase   | Focus                                                                              |
+| ------- | ---------------------------------------------------------------------------------- |
+| H0      | ✅ Public baseline: sanitize docs, README, LICENSE, SECURITY, fresh public history |
+| H1      | ✅ Repo truth: track missing stacks, move Watson to `control/`, worktrees outside  |
+| H2      | ✅ Manifest, Makefile, systemd, bootstrap, preflight                               |
+| H3      | ✅ Commit outstanding work; reconcile docs and build log                           |
+| H4      | ✅ Watson safety: timeouts, confirmed stops, strict tokens, no OpenAPI             |
+| H5      | ✅ Tests and CI: 20 tests plus manifest and Compose validation                     |
+| H6      | ✅ Observability: JSON logs, metrics, `/version`, disk report, retention           |
+| H7      | ✅ Single-file `watson` client; no package install                                 |
+| H8–H11  | Monitoring, alerts, app platform, homepage, hello-world app, first real app        |
+| H12–H14 | OpenCode worktrees, job queue, Deep Dives                                          |
+| H15     | Local AI hardening                                                                 |
+| H16     | Backup and restore (deferred by choice)                                            |
+| H17     | Public edge (only after restore passes)                                            |
+| H18     | Assistant bot, knowledge base, voice                                               |
+| H19     | polish and final audit                                                             |
 
 ---
 

@@ -888,7 +888,7 @@ tailscale serve status
 7. **H6** — ✅ observability live; journal capped at 489 MB.
 8. **H7** — ✅ CLI packaged as `watson`.
 9. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
-10. **H12–H18** — OpenCode, jobs, AI, backup, public edge, portfolio.
+10. **H12–H18** — OpenCode, jobs, AI, backup, public edge, final audit.
 
 ---
 

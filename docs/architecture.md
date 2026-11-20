@@ -18,7 +18,7 @@
 - operable from Telegram and a CLI through a small, auditable control plane
 - extendable with small self-built applications
 - a learning platform for Docker, Tailscale, FastAPI, SQLite, observability, AI, and recovery
-- a public portfolio project that explains the reasoning, not just the containers
+- a project that explains the reasoning, not just the containers
 
 The long-term goal is an end-to-end personal platform: file storage, photos, notes, books, a homepage, custom apps, a local AI assistant, a Telegram chatbot, voice commands, monitoring, and a tested recovery path.
 
@@ -905,7 +905,7 @@ Rules:
 | H8 | Monitoring stack | Host visibility |
 | H9 | Alerts | Phone notifications |
 | H10 | App platform, homepage, and hello-world app | Repeatable app deployment and one dashboard |
-| H11 | First real app (cube timer or quick dump) | Learning + portfolio artifact |
+| H11 | First real app (cube timer or quick dump) | Learning + a working reference |
 | H12 | OpenCode worktree workflow | Isolated coding |
 | H13 | Job queue + Deep Dives | Research/build jobs |
 | H14 | Local AI hardening | Reliable AI |
@@ -913,7 +913,7 @@ Rules:
 | H16 | Public edge (after H15) | Deliberate public access |
 | H17 | Assistant bot + knowledge base | AI chat over private docs |
 | H18 | Voice commands | Later, after text path is solid |
-| H19 | Portfolio polish and final audit | Hand-off quality |
+| H19 | Final polish and audit | Hand-off quality |
 
 ---
 
@@ -929,7 +929,7 @@ Rules:
 | ADR-006 | No public admin surfaces | Reduce blast radius |
 | ADR-007 | Backup gate before public edge | A backup that has not been restored is a hypothesis |
 | ADR-008 | AI local-first, separate from control | Privacy and least privilege |
-| ADR-009 | Fresh public Git history | Portfolio clarity; private history retained |
+| ADR-009 | Fresh public Git history | Clarity; private history retained |
 | ADR-010 | Worktrees and data outside repo | Public repo stays code/config only |
 
 ---
