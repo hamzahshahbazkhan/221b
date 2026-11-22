@@ -1,0 +1,19 @@
+[Unit]
+Description=221B research worker
+Wants=network-online.target
+After=network-online.target watsond.service
+Requires=watsond.service
+
+[Service]
+Type=simple
+User=dpr
+Group=users
+WorkingDirectory=/srv/221B
+EnvironmentFile=/srv/221B/.env
+ExecStart=/srv/221B/.venv/bin/python -m control.research.worker
+Restart=always
+RestartSec=15s
+TimeoutStopSec=20s
+
+[Install]
+WantedBy=multi-user.target

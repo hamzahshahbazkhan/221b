@@ -499,6 +499,62 @@ returned to the queue by `requeue_stale()`.
 No worker consumes jobs yet, so anything queued now stays queued until the
 research worker is installed.
 
+### 6.9 Research worker
+
+The worker turns a queued job into a committed article. It runs OpenCode in the
+site repository, validates the result, regenerates the index pages, commits, and
+pushes. It is the only component that writes outside `content/`.
+
+Prerequisites:
+
+- the site repo exists at `RESEARCH_REPO` (default `~/Projects/research`)
+- it has `AGENTS.md`, `templates/`, `assets/style.css`
+- `opencode` is installed and authenticated for `RESEARCH_MODEL`
+- `~/.config/opencode/agents/research.md` exists and denies shell access
+
+Install and start:
+
+```bash
+sudo install -m 644 deploy/systemd/research-worker.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now research-worker.service
+journalctl -u research-worker.service -f
+```
+
+Queue a job and watch it:
+
+```bash
+watson research "how do I look ahead during F2L" \
+  --level shallow --category hobby/cubing/f2l --wait
+```
+
+Expected: the worker claims it, the agent writes two files, the worker validates
+them, regenerates `index.html` and the category indexes, commits, and pushes. A
+rejected article leaves the repository unchanged and the job `failed` with a
+reason.
+
+Failure recovery:
+
+```bash
+journalctl -u research-worker.service -n 50   # why the agent or validator failed
+cd ~/Projects/research && git status          # must be clean between jobs
+git log --oneline -3                          # one commit per published note
+```
+
+If a job is stuck in `running`, the worker requeues jobs older than 30 minutes
+on startup. Force it without a restart:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $WATSON_WORKER_TOKEN" \
+  http://127.0.0.1:8765/jobs/stale/requeue
+```
+
+Security: the worker runs as your user because it must write to the repository
+and run `opencode`. The agent itself is constrained by
+`~/.config/opencode/agents/research.md`: no shell, edits only under `content/`,
+no reads of `*.env`, no external directories. Nothing in the site repository can
+relax those rules.
+
 ---
 
 ## 7. Homepage and custom apps 🚧

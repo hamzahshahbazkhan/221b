@@ -253,6 +253,15 @@ def claim_job(
     return job
 
 
+@app.post("/jobs/stale/requeue")
+def requeue_stale_jobs(
+    _: str = Depends(require_roles("worker")),
+) -> dict[str, int]:
+    """Return abandoned ``running`` jobs to the queue."""
+
+    return {"requeued": job_store.requeue_stale()}
+
+
 @app.post("/jobs/{job_id}/progress")
 def job_progress(
     job_id: str,
