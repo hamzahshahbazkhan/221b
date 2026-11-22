@@ -229,18 +229,21 @@ def process(job: dict) -> None:
     api(f"/jobs/{job_id}/progress", "POST", {"detail": "running the agent"})
     ok, note = run_agent(build_prompt(job), job_id)
     if not ok:
-        cleanup()
-        api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": note})
-        log(f"{job_id}: agent failed — {note}")
-        return
+        # A non-zero exit is not proof of failure: the step cap or a transient
+        # fetch error can end the run after the files are written. The
+        # validator decides, not the exit code.
+        log(f"{job_id}: agent reported a problem — {note}")
 
     article, problems = collect_article(job["category"])
     if problems or article is None:
         cleanup()
+        detail = "; ".join(problems)
+        if note:
+            detail = f"{detail} | agent: {note}"
         api(
             f"/jobs/{job_id}/result",
             "POST",
-            {"status": "failed", "detail": "; ".join(problems)},
+            {"status": "failed", "detail": detail[:500]},
         )
         log(f"{job_id}: failed — {problems[0]}")
         return
