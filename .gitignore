@@ -5,6 +5,9 @@
 **/*.env
 !**/*.env.example
 
+# Local working notes (never committed)
+IMPORTANT.md
+
 # Runtime state and large data
 data/
 /nextcloud/
