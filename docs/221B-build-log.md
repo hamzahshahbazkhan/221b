@@ -535,3 +535,24 @@ log limits apply when containers are next recreated. The new `/version` and
 - `make doctor` now checks for all four tokens and that they differ.
 - Verified live: enqueue, claim, progress, result, acknowledge, 403 for a
   research token on claim, 400 for an unknown kind. Tests 36 to 55.
+
+## Research pipeline works end to end (2026-11-22)
+
+- A shallow job went from Telegram-style enqueue to a committed article in
+  2 minutes 44 seconds: queue, OpenCode agent, validation, index regeneration,
+  git commit.
+- Validator passed the note on the first submission after the fixes below.
+- Four harness bugs were found by running it for real, none in the agent:
+  - `PWD` decided the workspace, so every run explored `/srv/221B` instead of
+    the site repo. The worker now sets `PWD` explicitly.
+  - `steps: 40` cut the agent off after it had written both files; raised to 80,
+    and the validator now decides instead of the exit code.
+  - `git status --porcelain` collapses a new directory to `content/computing/`,
+    which looked like a path escape. Now uses `-uall`.
+  - A failed run deleted its own draft. Drafts are copied to
+    `/srv/221B-data/research/<job-id>/content/` before cleanup.
+- Web search is unavailable: no provider key is configured, so the tool fails
+  and the agent guesses URLs. Wikipedia's API works; DuckDuckGo returns a bot
+  challenge. Wiring a search provider is the next quality gain.
+- Per-level timeouts: shallow 420 s, deep 900 s, verydeep 1800 s.
+- Tests: 82.
