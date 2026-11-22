@@ -510,3 +510,13 @@ log limits apply when containers are next recreated. The new `/version` and
   `/srv/221B/data`. The installed unit still lists it, so that empty directory
   must remain until the unit is reinstalled; a missing path fails the unit with
   `226/NAMESPACE`.
+
+## Telegram bot can die silently (2026-11-22)
+
+- `watsonbot` stopped after a transient DNS failure (`Temporary failure in
+  name resolution`) and reported `ExecMainStatus=0`. Because the unit used
+  `Restart=on-failure`, a clean exit did not restart it: phone control was
+  dead for several minutes with no visible signal.
+- Changed the unit to `Restart=always`. The bot now comes back after any
+  exit, including a clean one.
+- The installed unit still says `on-failure` until it is reinstalled.
