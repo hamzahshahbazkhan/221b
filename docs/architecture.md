@@ -406,6 +406,12 @@ Planned data root:
 | `/services` | GET | Yes | Sanitized stack status |
 | `/services/{name}/{action}` | POST | Yes | Start/stop/restart allowlisted stack |
 | `/system/disk` | GET | Yes | Filesystem and Docker usage |
+| `/jobs` | GET/POST | Yes | List or enqueue jobs |
+| `/jobs/{id}` | GET | Yes | Job status and result |
+| `/jobs/{id}/claim` | POST | Worker token | Take the oldest queued job |
+| `/jobs/{id}/progress` | POST | Worker token | Record progress detail |
+| `/jobs/{id}/result` | POST | Worker token | Finish as done or failed |
+| `/jobs/{id}/ack` | POST | Yes | Mark a result as announced |
 | `/audit` | GET | Yes | Recent audit events |
 
 **Planned API**
@@ -413,8 +419,6 @@ Planned data root:
 | Endpoint | Purpose |
 |---|---|
 | `/services/{name}/logs?lines=N` | Bounded log tail |
-| `/jobs` | Research/build job queue |
-| `/jobs/{id}` | Job status/result |
 | `/jobs/{id}/cancel` | Cancel own job |
 | `/apps` | App registry/lifecycle |
 | `/alerts/test` | Send test alert (separate bot) |

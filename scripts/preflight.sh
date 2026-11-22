@@ -44,8 +44,8 @@ fi
 
 for var in DATA_ROOT TAILSCALE_IP TZ PUID PGID NEXTCLOUD_ADMIN_PASSWORD \
            IMMICH_DB_PASSWORD KAVITA_TOKEN_KEY WATSON_CLI_TOKEN \
-           WATSON_TELEGRAM_TOKEN WATSON_DB_PATH TELEGRAM_BOT_TOKEN \
-           TELEGRAM_ALLOWED_USER_IDS; do
+           WATSON_TELEGRAM_TOKEN WATSON_RESEARCH_TOKEN WATSON_WORKER_TOKEN \
+           WATSON_DB_PATH TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USER_IDS; do
   if [[ -n "${!var:-}" ]]; then
     ok "environment variable set: $var"
   else
@@ -53,12 +53,20 @@ for var in DATA_ROOT TAILSCALE_IP TZ PUID PGID NEXTCLOUD_ADMIN_PASSWORD \
   fi
 done
 
-if [[ -n "${WATSON_CLI_TOKEN:-}" && -n "${WATSON_TELEGRAM_TOKEN:-}" ]]; then
-  if [[ "$WATSON_CLI_TOKEN" == "$WATSON_TELEGRAM_TOKEN" ]]; then
-    bad "WATSON_CLI_TOKEN and WATSON_TELEGRAM_TOKEN must differ"
-  else
-    ok "Watson client tokens are distinct"
-  fi
+token_names=(WATSON_CLI_TOKEN WATSON_TELEGRAM_TOKEN WATSON_RESEARCH_TOKEN WATSON_WORKER_TOKEN)
+duplicates=0
+for ((i = 0; i < ${#token_names[@]}; i++)); do
+  for ((j = i + 1; j < ${#token_names[@]}; j++)); do
+    first="${token_names[i]}"
+    second="${token_names[j]}"
+    if [[ -n "${!first:-}" && "${!first}" == "${!second:-}" ]]; then
+      bad "$first and $second must differ"
+      duplicates=1
+    fi
+  done
+done
+if [[ "$duplicates" -eq 0 ]]; then
+  ok "Watson client tokens are distinct"
 fi
 if [[ -n "${WATSON_API_TOKEN:-}" ]]; then
   warn "legacy WATSON_API_TOKEN is set but no longer accepted; remove it from .env"

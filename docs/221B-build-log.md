@@ -520,3 +520,18 @@ log limits apply when containers are next recreated. The new `/version` and
 - Changed the unit to `Restart=always`. The bot now comes back after any
   exit, including a clean one.
 - The installed unit still says `on-failure` until it is reinstalled.
+
+## Job queue and role-scoped tokens (2026-11-22)
+
+- Added `control/watsond/app/jobs.py`: one SQLite table for research and build
+  work, WAL, `busy_timeout`, atomic claim via `BEGIN IMMEDIATE`, and stale
+  requeue after 30 minutes.
+- Added `/jobs`, `/jobs/{id}`, `/jobs/{id}/claim`, `/jobs/{id}/progress`,
+  `/jobs/{id}/result`, and `/jobs/{id}/ack`. No `/docs` or `/openapi.json`.
+- Tokens are now role-scoped: `WATSON_RESEARCH_TOKEN` and
+  `WATSON_WORKER_TOKEN` join the CLI and Telegram tokens. A token used against
+  the wrong endpoint returns 403 instead of acting.
+- Added `watson research`, `watson jobs`, and `watson job --wait`.
+- `make doctor` now checks for all four tokens and that they differ.
+- Verified live: enqueue, claim, progress, result, acknowledge, 403 for a
+  research token on claim, 400 for an unknown kind. Tests 36 to 55.

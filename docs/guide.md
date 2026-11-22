@@ -353,6 +353,9 @@ watson services
 watson disk
 watson audit --limit 10
 watson service restart memos
+watson research "how do I look ahead during F2L" --level deep --category hobby/cubing/f2l
+watson jobs --limit 10
+watson job 83079d89 --wait
 ```
 
 Stopping requires explicit confirmation:
@@ -465,8 +468,40 @@ by `make up` or a stack restart.
 
 ---
 
-## 7. Homepage and custom apps 🚧
+### 6.8 Jobs
 
+`watsond` also owns a small job queue for research and build work: one SQLite
+file (`WATSON_JOBS_DB_PATH`, default `${DATA_ROOT}/watsond/jobs.db`), written by
+the daemon and consumed by workers over the API. Workers never open the
+database directly.
+
+```bash
+watson research "how do I look ahead during F2L" \
+  --level deep --category hobby/cubing/f2l --wait
+watson jobs --limit 10
+watson job <id>
+```
+
+`--level` is `shallow`, `deep`, or `verydeep`. `--category` must look like
+`hobby/cubing/f2l` and defaults to `inbox`.
+
+| Token | Role | Can |
+|---|---|---|
+| `WATSON_CLI_TOKEN` | cli | enqueue, read, acknowledge |
+| `WATSON_TELEGRAM_TOKEN` | telegram | enqueue, read, acknowledge |
+| `WATSON_RESEARCH_TOKEN` | research bot | enqueue, read, acknowledge |
+| `WATSON_WORKER_TOKEN` | worker | claim, progress, result |
+
+A token used against the wrong endpoint returns 403. A job moves
+`queued → running → done|failed`. A job stuck in `running` for 30 minutes is
+returned to the queue by `requeue_stale()`.
+
+No worker consumes jobs yet, so anything queued now stays queued until the
+research worker is installed.
+
+---
+
+## 7. Homepage and custom apps 🚧
 ### 7.1 Manifest first
 
 `deploy/manifest.yaml` is the single source of truth for:

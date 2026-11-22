@@ -12,6 +12,7 @@ from control.watsond.app.main import (
     disk,
     health,
     metrics,
+    require_roles,
     require_token,
     service_action,
     version,
@@ -160,6 +161,54 @@ class WatsonTests(unittest.TestCase):
 
     def test_disk_route_is_registered(self):
         self.assertIn("/system/disk", {route.path for route in app.routes})
+
+    def test_job_routes_are_registered(self):
+        paths = {route.path for route in app.routes}
+        for expected in ("/jobs", "/jobs/{job_id}", "/jobs/{job_id}/claim"):
+            self.assertIn(expected, paths)
+
+    def test_new_tokens_map_to_their_roles(self):
+        with patch.dict(
+            os.environ,
+            {
+                "WATSON_CLI_TOKEN": "cli-token",
+                "WATSON_TELEGRAM_TOKEN": "telegram-token",
+                "WATSON_RESEARCH_TOKEN": "research-token",
+                "WATSON_WORKER_TOKEN": "worker-token",
+            },
+        ):
+            for token, role in (
+                ("cli-token", "cli"),
+                ("telegram-token", "telegram"),
+                ("research-token", "research"),
+                ("worker-token", "worker"),
+            ):
+                credentials = HTTPAuthorizationCredentials(
+                    scheme="Bearer", credentials=token
+                )
+                self.assertEqual(require_token(credentials), role)
+
+    def test_role_scoping_rejects_other_tokens(self):
+        worker_only = require_roles("worker")
+        self.assertEqual(worker_only("worker"), "worker")
+        with self.assertRaises(HTTPException) as raised:
+            worker_only("research")
+        self.assertEqual(raised.exception.status_code, 403)
+
+    def test_research_tokens_cannot_control_services(self):
+        with patch.dict(
+            os.environ,
+            {
+                "WATSON_CLI_TOKEN": "cli-token",
+                "WATSON_TELEGRAM_TOKEN": "telegram-token",
+                "WATSON_RESEARCH_TOKEN": "research-token",
+                "WATSON_WORKER_TOKEN": "worker-token",
+            },
+        ):
+            credentials = HTTPAuthorizationCredentials(
+                scheme="Bearer", credentials="research-token"
+            )
+            self.assertEqual(require_token(credentials), "research")
 
 
 if __name__ == "__main__":

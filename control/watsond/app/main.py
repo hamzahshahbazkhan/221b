@@ -5,9 +5,10 @@ import hmac
 import os
 import time
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from . import jobs as job_store
 from .audit import recent, record
 from .manifest import ManifestError, stack_entries
 from .services import ComposeError, UnknownServiceError, change_service, list_services
@@ -16,6 +17,14 @@ from .system import disk_snapshot
 
 VERSION = "0.2.0"
 STARTED_AT = time.monotonic()
+TOKENS = (
+    ("cli", "WATSON_CLI_TOKEN"),
+    ("telegram", "WATSON_TELEGRAM_TOKEN"),
+    ("research", "WATSON_RESEARCH_TOKEN"),
+    ("worker", "WATSON_WORKER_TOKEN"),
+)
+CLIENT_ROLES = ("cli", "telegram", "research")
+JOB_ROLES = ("research", "build")
 app = FastAPI(
     title="watsond",
     version=VERSION,
@@ -32,10 +41,7 @@ def require_token(
     """Require a configured client token and return its audit identity."""
 
     supplied = credentials.credentials if credentials else ""
-    configured = [
-        ("cli", os.environ.get("WATSON_CLI_TOKEN", "")),
-        ("telegram", os.environ.get("WATSON_TELEGRAM_TOKEN", "")),
-    ]
+    configured = [(actor, os.environ.get(variable, "")) for actor, variable in TOKENS]
     for actor, expected in configured:
         if expected and hmac.compare_digest(supplied, expected):
             return actor
@@ -52,6 +58,20 @@ def require_token(
         # Authentication must still fail closed if the audit database is unavailable.
         pass
     raise HTTPException(status_code=401, detail="valid bearer token required")
+
+
+def require_roles(*roles: str):
+    """Accept a token whose client role is in ``roles``."""
+
+    def dependency(actor: str = Depends(require_token)) -> str:
+        if actor not in roles:
+            raise HTTPException(
+                status_code=403,
+                detail=f"token role {actor} is not permitted for this endpoint",
+            )
+        return actor
+
+    return dependency
 
 
 @app.get("/health")
@@ -161,6 +181,125 @@ def disk(_: str = Depends(require_token)) -> dict[str, object]:
     """Report filesystem and Docker disk usage."""
 
     return disk_snapshot()
+
+
+@app.post("/jobs")
+def create_job(
+    payload: dict = Body(...),
+    actor: str = Depends(require_roles(*CLIENT_ROLES)),
+) -> dict[str, object]:
+    """Queue a research job and return its identifier."""
+
+    role = str(payload.get("role", "research"))
+    if role not in JOB_ROLES:
+        raise HTTPException(status_code=400, detail=f"role must be one of: {', '.join(JOB_ROLES)}")
+    try:
+        job = job_store.enqueue(
+            role=role,
+            kind=str(payload.get("kind", "")),
+            category=str(payload.get("category", "inbox")),
+            prompt=str(payload.get("prompt", "")),
+            chat_id=int(payload.get("chat_id", 0) or 0),
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    record(
+        actor=actor,
+        action="job_create",
+        service=job["kind"],
+        success=True,
+        detail=f"{job['id']} {job['category']}",
+    )
+    return job
+
+
+@app.get("/jobs")
+def list_jobs(
+    status: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    _: str = Depends(require_roles(*CLIENT_ROLES, "worker")),
+) -> dict[str, object]:
+    """List recent jobs, newest first."""
+
+    try:
+        return {"jobs": job_store.list_jobs(limit=limit, status=status)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/jobs/{job_id}")
+def job_detail(
+    job_id: str,
+    _: str = Depends(require_roles(*CLIENT_ROLES, "worker")),
+) -> dict[str, object]:
+    job = job_store.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    return job
+
+
+@app.post("/jobs/{job_id}/claim")
+def claim_job(
+    job_id: str,
+    role: str = Query(default="research"),
+    _: str = Depends(require_roles("worker")),
+) -> object:
+    """Take the oldest queued job; ``job_id`` is advisory and may be ``next``."""
+
+    del job_id  # the claim always takes the oldest queued job for this role
+    job = job_store.claim(role=role)
+    if job is None:
+        return Response(status_code=204)
+    return job
+
+
+@app.post("/jobs/{job_id}/progress")
+def job_progress(
+    job_id: str,
+    payload: dict = Body(...),
+    _: str = Depends(require_roles("worker")),
+) -> dict[str, object]:
+    job = job_store.set_progress(job_id, str(payload.get("detail", "")))
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    if job["status"] != "running":
+        raise HTTPException(status_code=409, detail=f"job is {job['status']}, not running")
+    return job
+
+
+@app.post("/jobs/{job_id}/result")
+def job_result(
+    job_id: str,
+    payload: dict = Body(...),
+    _: str = Depends(require_roles("worker")),
+) -> dict[str, object]:
+    try:
+        job = job_store.finish(
+            job_id,
+            status=str(payload.get("status", "")),
+            detail=str(payload.get("detail", "")),
+            url=str(payload.get("url", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    if job["status"] not in job_store.FINAL_STATUSES:
+        raise HTTPException(status_code=409, detail=f"job is {job['status']}, not running")
+    return job
+
+
+@app.post("/jobs/{job_id}/ack")
+def acknowledge_job(
+    job_id: str,
+    _: str = Depends(require_roles(*CLIENT_ROLES)),
+) -> dict[str, object]:
+    """Mark a finished job as announced to its chat."""
+
+    job = job_store.acknowledge(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    return job
 
 
 @app.get("/audit")
