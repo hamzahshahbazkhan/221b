@@ -471,3 +471,24 @@ log limits apply when containers are next recreated. The new `/version` and
 - Verified: `make health` 6/6, `make doctor` clean, `make test` 20 tests.
 - Remaining gap: the wait covers boot. A Docker daemon restart while Tailscale
   is down can still detach live containers; use `make repair` in that case.
+
+## Disk status and dynamic service names (2026-11-22)
+
+- Added `GET /system/disk` in `control/watsond/app/system.py`. It reports
+  filesystem usage for `/` and `DATA_ROOT` from `shutil.disk_usage`, and Docker
+  usage from one `docker system df` call cached for 60 seconds. A Docker
+  failure returns `available: false` with HTTP 200 so a broken daemon does not
+  hide filesystem numbers.
+- Duplicate filesystems are skipped by device id, so a future bind mount of the
+  data root onto the root filesystem does not print twice.
+- Added `watson disk` (JSON, like every other subcommand) and Telegram `/disk`
+  (two-line summary). Both use the same token as the rest of the API.
+- Removed the hardcoded stack names from `control/watson/cli.py` and
+  `control/watsonbot/bot.py`. Unknown names now reach the daemon and return
+  `404 unknown service`, which keeps `deploy/manifest.yaml` the only authority.
+- Tests: 20 to 34. New coverage for the disk payload, caching, Docker failure,
+  bot formatting, and a guard that fails if a stack name is pasted back into
+  the CLI or bot.
+- Verified: `make test` 34, `make doctor` 34 passed, `make health` 6/6,
+  `/system/disk` 401 without a token and 200 with one, and
+  `watson service restart bogus` returns HTTP 404.

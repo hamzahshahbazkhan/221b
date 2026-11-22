@@ -350,6 +350,7 @@ Use the client:
 ```bash
 watson health
 watson services
+watson disk
 watson audit --limit 10
 watson service restart memos
 ```
@@ -393,6 +394,7 @@ Commands:
 ```text
 /health
 /services
+/disk
 /service start <name>
 /service stop <name>
 /confirm stop <name>
@@ -435,7 +437,9 @@ make disk
 ```
 
 `/health` and `/version` are public liveness/metadata endpoints. `/metrics` is
-bearer-protected and Prometheus-compatible. `make disk` reports filesystem,
+bearer-protected and Prometheus-compatible. `/system/disk` reports filesystem
+and Docker usage, is bearer-protected, and caches its Docker call for 60
+seconds. `make disk` reports filesystem,
 journal, Docker, and data-directory usage without deleting anything.
 
 Application logs are single-line JSON in the journal. Bound the journal on the

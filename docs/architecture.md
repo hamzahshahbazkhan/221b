@@ -405,6 +405,7 @@ Planned data root:
 | `/metrics` | GET | Yes | Prometheus-compatible operational metrics |
 | `/services` | GET | Yes | Sanitized stack status |
 | `/services/{name}/{action}` | POST | Yes | Start/stop/restart allowlisted stack |
+| `/system/disk` | GET | Yes | Filesystem and Docker usage |
 | `/audit` | GET | Yes | Recent audit events |
 
 **Planned API**
@@ -412,7 +413,6 @@ Planned data root:
 | Endpoint | Purpose |
 |---|---|
 | `/services/{name}/logs?lines=N` | Bounded log tail |
-| `/disk` | Host disk summary |
 | `/jobs` | Research/build job queue |
 | `/jobs/{id}` | Job status/result |
 | `/jobs/{id}/cancel` | Cancel own job |
