@@ -32,9 +32,9 @@ SITE_URL = os.environ.get("RESEARCH_SITE_URL", "").rstrip("/")
 POLL_SECONDS = float(os.environ.get("RESEARCH_POLL_SECONDS", "5"))
 
 WORD_TARGETS = {
-    "shallow": "400-700 words, 2-3 sections",
-    "deep": "1200-1800 words, 4-6 sections",
-    "verydeep": "2500-3500 words, 6-9 sections",
+    "shallow": "400-700 words, 2-3 sections, at most 4 sources",
+    "deep": "1200-1800 words, 4-6 sections, 5-8 sources",
+    "verydeep": "2500-3500 words, 6-9 sections, 8-12 sources",
 }
 
 
