@@ -76,6 +76,37 @@ def format_result(path: str, result: dict) -> str:
             )
         return "\n".join(lines)
 
+    if route == "/system/disk":
+        lines = ["<b>Watson disk</b>"]
+        for entry in result.get("filesystems", []):
+            label = html.escape(str(entry.get("path", "unknown")))
+            if "error" in entry:
+                lines.append(
+                    f"<b>{label}</b> unavailable: {html.escape(str(entry['error']))}"
+                )
+                continue
+            total = entry.get("total_bytes", 0) / 1024**3
+            used = entry.get("used_bytes", 0) / 1024**3
+            free = entry.get("free_bytes", 0) / 1024**3
+            lines.append(
+                f"<b>{label}</b> {used:.0f}/{total:.0f} GB "
+                f"({entry.get('used_percent', 0)}%) · {free:.0f} GB free"
+            )
+        docker = result.get("docker") or {}
+        if not docker.get("available"):
+            lines.append(
+                "<b>Docker</b> unavailable: "
+                f"{html.escape(str(docker.get('error', 'unknown')))}"
+            )
+        else:
+            images = docker.get("images", {})
+            lines.append(
+                "<b>Docker</b> "
+                f"{html.escape(str(images.get('size', 'unknown')))} images, "
+                f"{html.escape(str(images.get('reclaimable', 'unknown')))} reclaimable"
+            )
+        return "\n".join(lines)
+
     if "service" in result and "action" in result:
         return (
             "<b>Watson action completed</b>\n"
@@ -178,10 +209,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(
         "/health — daemon health\n"
         "/services — stack status\n"
+        "/disk — disk and Docker usage\n"
         "/service start <name> — start a stack\n"
         "/service stop <name> — request a confirmed stop\n"
         "/confirm stop <name> — confirm a pending stop (60 seconds)\n"
-        "/restart <name> — restart an allowlisted stack\n"
+        "/restart <name> — restart a stack (names: /services)\n"
         "/audit [N] — recent actions (default: 10)"
     )
 
@@ -192,6 +224,10 @@ async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await reply_json(update, "/services")
+
+
+async def disk(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await reply_json(update, "/system/disk")
 
 
 async def audit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -215,7 +251,9 @@ async def restart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not await allowed(update):
         return
     if len(context.args) != 1:
-        await update.effective_message.reply_text("Usage: /restart nextcloud|immich|memos|kavita|local_ai")
+        await update.effective_message.reply_text(
+            "Usage: /restart <name> (run /services for names)"
+        )
         return
     await reply_json(update, f"/services/{context.args[0]}/restart", method="POST")
 
@@ -225,7 +263,7 @@ async def service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if len(context.args) != 2 or context.args[0] not in {"start", "stop"}:
         await update.effective_message.reply_text(
-            "Usage: /service start|stop nextcloud|immich|memos|kavita|local_ai"
+            "Usage: /service start|stop <name> (run /services for names)"
         )
         return
     action, name = context.args
@@ -296,6 +334,7 @@ def main() -> None:
     application.add_handler(CommandHandler("help", start))
     application.add_handler(CommandHandler("health", health))
     application.add_handler(CommandHandler("services", services))
+    application.add_handler(CommandHandler("disk", disk))
     application.add_handler(CommandHandler("audit", audit))
     application.add_handler(CommandHandler("restart", restart))
     application.add_handler(CommandHandler("service", service))

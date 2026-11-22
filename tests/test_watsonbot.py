@@ -1,8 +1,10 @@
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from control.watsonbot.bot import api_request, format_result
+from control.watsond.app.manifest import stack_entries
 
 
 class WatsonBotFormattingTests(unittest.TestCase):
@@ -41,6 +43,46 @@ class WatsonBotFormattingTests(unittest.TestCase):
         self.assertIn("Service: memos", message)
         self.assertIn("Action: restart", message)
         self.assertIn("Verified state: <b>running</b>", message)
+
+    def test_disk_is_readable(self):
+        message = format_result(
+            "/system/disk",
+            {
+                "filesystems": [
+                    {
+                        "path": "/",
+                        "total_bytes": 500 * 1024**3,
+                        "used_bytes": 400 * 1024**3,
+                        "free_bytes": 100 * 1024**3,
+                        "used_percent": 80.0,
+                    }
+                ],
+                "docker": {
+                    "available": True,
+                    "images": {"size": "44.55GB", "reclaimable": "11.73GB (26%)"},
+                },
+            },
+        )
+        self.assertIn("<b>Watson disk</b>", message)
+        self.assertIn("400/500 GB (80.0%)", message)
+        self.assertIn("100 GB free", message)
+        self.assertIn("44.55GB images", message)
+        self.assertIn("11.73GB (26%) reclaimable", message)
+
+    def test_disk_reports_unavailable_docker(self):
+        message = format_result(
+            "/system/disk",
+            {"filesystems": [], "docker": {"available": False, "error": "no docker"}},
+        )
+        self.assertIn("Docker</b> unavailable: no docker", message)
+
+    def test_no_hardcoded_service_names(self):
+        root = Path(__file__).resolve().parent.parent
+        names = stack_entries()
+        for relative in ("control/watson/cli.py", "control/watsonbot/bot.py"):
+            text = (root / relative).read_text(encoding="utf-8")
+            for name in names:
+                self.assertNotIn(name, text, f"{relative} hardcodes the stack {name}")
 
     def test_api_request_requires_telegram_token(self):
         with patch.dict(

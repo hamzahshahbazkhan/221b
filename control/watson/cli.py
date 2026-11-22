@@ -52,6 +52,7 @@ def main() -> int:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("health")
     subparsers.add_parser("services")
+    subparsers.add_parser("disk")
     audit = subparsers.add_parser("audit")
     audit.add_argument(
         "--limit",
@@ -64,7 +65,11 @@ def main() -> int:
 
     action = subparsers.add_parser("service")
     action.add_argument("action", choices=("start", "stop", "restart"))
-    action.add_argument("name", choices=("nextcloud", "immich", "memos", "kavita", "local_ai"))
+    action.add_argument(
+        "name",
+        metavar="NAME",
+        help="stack name; run 'watson services' to list them",
+    )
     action.add_argument(
         "--confirm",
         action="store_true",
@@ -78,6 +83,8 @@ def main() -> int:
         result = request("/services")
     elif args.command == "audit":
         result = request(f"/audit?limit={args.limit}")
+    elif args.command == "disk":
+        result = request("/system/disk")
     else:
         if args.action == "stop" and not args.confirm:
             raise SystemExit(
