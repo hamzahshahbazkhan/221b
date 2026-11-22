@@ -162,7 +162,9 @@ def run_agent(prompt: str, job_id: str = "job") -> tuple[bool, str]:
 
 
 def changed_paths() -> list[Path]:
-    lines = git("status", "--porcelain").stdout.splitlines()
+    # -uall lists individual files; without it git collapses a new directory
+    # into "content/computing/" and the category check fails.
+    lines = git("status", "--porcelain", "-uall").stdout.splitlines()
     paths = []
     for line in lines:
         relative = line[3:].strip()
@@ -188,7 +190,26 @@ def collect_article(category: str) -> tuple[Path | None, list[str]]:
     return REPO / html[0], []
 
 
-def cleanup() -> None:
+def cleanup(job_id: str = "") -> None:
+    """Drop the draft, keeping a copy outside the repo for inspection."""
+
+    if job_id:
+        target = (
+            Path(os.environ.get("DATA_ROOT", "/srv/221B-data"))
+            / "research"
+            / job_id
+            / "content"
+        )
+        for path in changed_paths():
+            source = REPO / path
+            if not source.is_file():
+                continue
+            relative = Path(path)
+            if relative.parts and relative.parts[0] == "content":
+                relative = Path(*relative.parts[1:])
+            destination = target / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
     git("checkout", "--", ".", check=False)
     git("clean", "-fd", "content", check=False)
 
@@ -236,7 +257,7 @@ def process(job: dict) -> None:
 
     article, problems = collect_article(job["category"])
     if problems or article is None:
-        cleanup()
+        cleanup(job_id)
         detail = "; ".join(problems)
         if note:
             detail = f"{detail} | agent: {note}"
@@ -255,7 +276,7 @@ def process(job: dict) -> None:
         log(f"{job_id}: retrying — {problems[0]}")
         ok, note = run_agent(build_prompt(job, problems), job_id)
         if not ok:
-            cleanup()
+            cleanup(job_id)
             api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": note})
             log(f"{job_id}: revision failed — {note}")
             return
@@ -264,7 +285,7 @@ def process(job: dict) -> None:
             validate.validate_article(REPO, article, job["kind"]) if article else []
         )
     if problems:
-        cleanup()
+        cleanup(job_id)
         api(
             f"/jobs/{job_id}/result",
             "POST",
@@ -302,7 +323,7 @@ def main() -> int:
         try:
             process(job)
         except Exception as exc:  # a bad job must not kill the worker
-            cleanup()
+            cleanup(str(job.get("id", "")))
             log(f"{job.get('id')}: crashed — {type(exc).__name__}: {exc}")
             try:
                 api(
