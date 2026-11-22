@@ -555,6 +555,38 @@ and run `opencode`. The agent itself is constrained by
 no reads of `*.env`, no external directories. Nothing in the site repository can
 relax those rules.
 
+### 6.10 Research bot
+
+A separate BotFather token, so a leaked control token cannot enqueue work and a
+leaked research token cannot restart stacks.
+
+1. Create the bot with BotFather.
+2. Put the token in `.env` as `TELEGRAM_RESEARCH_BOT_TOKEN`.
+3. Install and start:
+
+```bash
+sudo install -m 644 deploy/systemd/researchbot.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now researchbot.service
+journalctl -u researchbot.service -f
+```
+
+Commands:
+
+```text
+/shallow <question>     quick note
+/deep <question>        researched note
+/verydeep <question>    long researched note
+/status <id>            one job
+/list [N]               recent jobs
+/open <id>              show a result
+```
+
+Add `-c hobby/cubing/f2l` before the question to file it in a category. The bot
+queues the job and replies immediately; when the worker finishes, it sends one
+message with the link, or the reason it failed. The announcement is recorded
+with `/jobs/{id}/ack`, so restarting the bot does not repeat old results.
+
 ---
 
 ## 7. Homepage and custom apps 🚧
