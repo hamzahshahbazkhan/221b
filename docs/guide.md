@@ -406,6 +406,12 @@ Commands:
 request; you must send `/confirm stop <name>` to execute it. A bot token is not
 authorization. The bot rejects user IDs outside the allowlist.
 
+The command list Telegram shows when you type `/` is registered by the bot at
+startup from the `COMMANDS` table in `control/watsonbot/bot.py`, so restarting
+the bot is what updates the menu. If a command works when typed but is missing
+from the menu, check `journalctl -u watsonbot.service`. Never probe the bot with
+`getUpdates`; that terminates its own polling loop with a `Conflict` error.
+
 ### 6.6 Audit
 
 ```bash

@@ -307,18 +307,20 @@ async def confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+COMMANDS = [
+    ("start", "show Watson commands"),
+    ("health", "check Watson health"),
+    ("services", "show stack status"),
+    ("disk", "show disk and Docker usage"),
+    ("service", "start or stop a stack"),
+    ("confirm", "confirm a pending stop"),
+    ("restart", "restart a stack"),
+    ("audit", "show recent actions"),
+]
+
+
 async def post_init(application: Application) -> None:
-    await application.bot.set_my_commands(
-        [
-            ("start", "show Watson commands"),
-            ("health", "check Watson health"),
-            ("services", "show stack status"),
-            ("service", "start or stop a stack"),
-            ("confirm", "confirm a pending stop"),
-            ("restart", "restart an allowlisted stack"),
-            ("audit", "show recent actions"),
-        ]
-    )
+    await application.bot.set_my_commands(COMMANDS)
 
 
 def main() -> None:

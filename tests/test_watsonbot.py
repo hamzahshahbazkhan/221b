@@ -1,9 +1,10 @@
 import os
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from control.watsonbot.bot import api_request, format_result
+from control.watsonbot.bot import COMMANDS, api_request, format_result
 from control.watsond.app.manifest import stack_entries
 
 
@@ -75,6 +76,19 @@ class WatsonBotFormattingTests(unittest.TestCase):
             {"filesystems": [], "docker": {"available": False, "error": "no docker"}},
         )
         self.assertIn("Docker</b> unavailable: no docker", message)
+
+    def test_menu_matches_registered_handlers(self):
+        root = Path(__file__).resolve().parent.parent
+        source = (root / "control/watsonbot/bot.py").read_text(encoding="utf-8")
+        handlers = set(re.findall(r'CommandHandler\("([a-z]+)"', source))
+        menu = {name for name, _ in COMMANDS}
+        self.assertEqual(handlers - {"help"}, menu)
+
+    def test_menu_entries_are_valid(self):
+        for name, description in COMMANDS:
+            self.assertTrue(1 <= len(name) <= 32, name)
+            self.assertEqual(name, name.lower())
+            self.assertTrue(1 <= len(description) <= 256, name)
 
     def test_no_hardcoded_service_names(self):
         root = Path(__file__).resolve().parent.parent
