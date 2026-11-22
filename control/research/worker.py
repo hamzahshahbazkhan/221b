@@ -118,10 +118,18 @@ def build_prompt(job: dict, feedback: list[str] | None = None) -> str:
     return prompt
 
 
-def run_agent(prompt: str) -> tuple[bool, str]:
+def run_agent(prompt: str, job_id: str = "job") -> tuple[bool, str]:
     binary = shutil.which("opencode")
     if binary is None:
         return False, "opencode is not installed"
+    log_dir = Path(
+        os.environ.get(
+            "RESEARCH_LOG_DIR",
+            str(Path(os.environ.get("DATA_ROOT", "/srv/221B-data")) / "research"),
+        )
+    )
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"{job_id}.log"
     command = [
         binary,
         "run",
@@ -134,19 +142,21 @@ def run_agent(prompt: str) -> tuple[bool, str]:
         prompt,
     ]
     try:
-        completed = subprocess.run(
-            command,
-            cwd=REPO,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-        )
+        with log_path.open("w", encoding="utf-8") as handle:
+            completed = subprocess.run(
+                command,
+                cwd=REPO,
+                stdout=handle,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=TIMEOUT,
+            )
     except subprocess.TimeoutExpired:
-        return False, f"agent timed out after {TIMEOUT} seconds"
-    output = (completed.stdout or "") + (completed.stderr or "")
+        return False, f"agent timed out after {TIMEOUT} seconds; see {log_path}"
+    output = log_path.read_text(encoding="utf-8", errors="replace")
     tail = " ".join(output.strip().splitlines()[-3:])[:400]
     if completed.returncode != 0:
-        return False, f"agent exited {completed.returncode}: {tail}"
+        return False, f"agent exited {completed.returncode}: {tail} (log: {log_path})"
     return True, tail
 
 
@@ -216,7 +226,7 @@ def process(job: dict) -> None:
         return
 
     api(f"/jobs/{job_id}/progress", "POST", {"detail": "running the agent"})
-    ok, note = run_agent(build_prompt(job))
+    ok, note = run_agent(build_prompt(job), job_id)
     if not ok:
         cleanup()
         api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": note})
@@ -239,7 +249,7 @@ def process(job: dict) -> None:
     if problems:
         api(f"/jobs/{job_id}/progress", "POST", {"detail": "revising after validation"})
         log(f"{job_id}: retrying — {problems[0]}")
-        ok, note = run_agent(build_prompt(job, problems))
+        ok, note = run_agent(build_prompt(job, problems), job_id)
         if not ok:
             cleanup()
             api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": note})
