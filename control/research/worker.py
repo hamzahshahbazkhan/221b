@@ -166,6 +166,17 @@ def run_agent(prompt: str, job_id: str = "job", timeout: int | None = None) -> t
     return True, tail
 
 
+def run_agent_with_retry(prompt: str, job_id: str, timeout: int) -> tuple[bool, str]:
+    """Retry once when the provider briefly reports the model unavailable."""
+
+    ok, note = run_agent(prompt, job_id, timeout)
+    if not ok and "Model unavailable" in note:
+        log(f"{job_id}: model unavailable, retrying once")
+        time.sleep(15)
+        ok, note = run_agent(prompt, job_id, timeout)
+    return ok, note
+
+
 def changed_paths() -> list[Path]:
     # -uall lists individual files; without it git collapses a new directory
     # into "content/computing/" and the category check fails.
@@ -253,7 +264,7 @@ def process(job: dict) -> None:
         return
 
     api(f"/jobs/{job_id}/progress", "POST", {"detail": "running the agent"})
-    ok, note = run_agent(build_prompt(job), job_id, LEVEL_TIMEOUTS.get(job["kind"], TIMEOUT))
+    ok, note = run_agent_with_retry(build_prompt(job), job_id, LEVEL_TIMEOUTS.get(job["kind"], TIMEOUT))
     if not ok:
         # A non-zero exit is not proof of failure: the step cap or a transient
         # fetch error can end the run after the files are written. The
@@ -279,7 +290,7 @@ def process(job: dict) -> None:
     if problems:
         api(f"/jobs/{job_id}/progress", "POST", {"detail": "revising after validation"})
         log(f"{job_id}: retrying — {problems[0]}")
-        ok, note = run_agent(build_prompt(job, problems), job_id, LEVEL_TIMEOUTS.get(job["kind"], TIMEOUT))
+        ok, note = run_agent_with_retry(build_prompt(job, problems), job_id, LEVEL_TIMEOUTS.get(job["kind"], TIMEOUT))
         if not ok:
             cleanup(job_id)
             api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": note})
