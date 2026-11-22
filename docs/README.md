@@ -16,6 +16,6 @@
 
 ## Legacy
 
-The HTML guides (`../homelab-guide.html` and `221B-guide.html`) are superseded.
-They are kept outside the public tree for local reference and must not be
-treated as the current source of truth.
+The HTML guides are superseded. They are no longer stored in the repository and
+live outside it, under `/srv/221B-data/archive/legacy-html/`, for local
+reference only. They must not be treated as the current source of truth.
