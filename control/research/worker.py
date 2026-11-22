@@ -146,6 +146,7 @@ def run_agent(prompt: str, job_id: str = "job") -> tuple[bool, str]:
             completed = subprocess.run(
                 command,
                 cwd=REPO,
+                env={**os.environ, "PWD": str(REPO)},
                 stdout=handle,
                 stderr=subprocess.STDOUT,
                 text=True,
