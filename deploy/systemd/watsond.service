@@ -26,7 +26,7 @@ ProtectSystem=strict
 # Allow read-only access so the plugin can be discovered; no home writes are
 # permitted by this unit.
 ProtectHome=read-only
-ReadWritePaths=/srv/221B/data /srv/221B-data/watsond
+ReadWritePaths=/srv/221B-data/watsond
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
 [Install]

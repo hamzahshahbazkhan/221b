@@ -492,3 +492,21 @@ log limits apply when containers are next recreated. The new `/version` and
 - Verified: `make test` 34, `make doctor` 34 passed, `make health` 6/6,
   `/system/disk` 401 without a token and 200 with one, and
   `watson service restart bogus` returns HTTP 404.
+
+## Audit database moved outside the repository (2026-11-22)
+
+- The host `.env` set `WATSON_DB_PATH=/srv/221B/data/watsond.db`, inside the
+  checkout, while `.env.example` documented `/srv/221B-data/watsond/`. The
+  daemon had been writing 139 audit rows into the repository the whole time.
+  The database is gitignored, so nothing leaked, but a fresh clone would have
+  silently started an empty audit log.
+- Migrated the database to `/srv/221B-data/watsond/watsond.db` with `watsond`
+  stopped, updated `.env`, and confirmed all 139 rows and the newest event
+  survived.
+- `audit.py` now derives its fallback path from `DATA_ROOT` instead of a
+  hardcoded repository path, so the mistake cannot return.
+- Removed the unused `scripts/ollama-smoke.sh`.
+- `deploy/systemd/watsond.service` no longer grants write access to
+  `/srv/221B/data`. The installed unit still lists it, so that empty directory
+  must remain until the unit is reinstalled; a missing path fails the unit with
+  `226/NAMESPACE`.

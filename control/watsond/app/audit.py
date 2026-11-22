@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Any
 
 
-DB_PATH = Path(os.environ.get("WATSON_DB_PATH", "/srv/221B/data/watsond.db"))
+DB_PATH = Path(
+    os.environ.get(
+        "WATSON_DB_PATH",
+        str(Path(os.environ.get("DATA_ROOT", "/srv/221B-data")) / "watsond" / "watsond.db"),
+    )
+)
 
 
 def _connect() -> sqlite3.Connection:
