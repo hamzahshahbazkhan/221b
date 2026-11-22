@@ -27,6 +27,7 @@ REPO = Path(
 ).expanduser()
 MODEL = os.environ.get("RESEARCH_MODEL", "opencode-go/deepseek-v4.1-flash")
 TIMEOUT = int(os.environ.get("RESEARCH_TIMEOUT_SECONDS", "1200"))
+LEVEL_TIMEOUTS = {"shallow": 420, "deep": 900, "verydeep": 1800}
 SITE_URL = os.environ.get("RESEARCH_SITE_URL", "").rstrip("/")
 POLL_SECONDS = float(os.environ.get("RESEARCH_POLL_SECONDS", "5"))
 
@@ -118,7 +119,8 @@ def build_prompt(job: dict, feedback: list[str] | None = None) -> str:
     return prompt
 
 
-def run_agent(prompt: str, job_id: str = "job") -> tuple[bool, str]:
+def run_agent(prompt: str, job_id: str = "job", timeout: int | None = None) -> tuple[bool, str]:
+    limit = timeout or TIMEOUT
     binary = shutil.which("opencode")
     if binary is None:
         return False, "opencode is not installed"
@@ -150,10 +152,10 @@ def run_agent(prompt: str, job_id: str = "job") -> tuple[bool, str]:
                 stdout=handle,
                 stderr=subprocess.STDOUT,
                 text=True,
-                timeout=TIMEOUT,
+                timeout=limit,
             )
     except subprocess.TimeoutExpired:
-        return False, f"agent timed out after {TIMEOUT} seconds; see {log_path}"
+        return False, f"agent timed out after {limit} seconds; see {log_path}"
     output = log_path.read_text(encoding="utf-8", errors="replace")
     tail = " ".join(output.strip().splitlines()[-3:])[:400]
     if completed.returncode != 0:
@@ -248,7 +250,7 @@ def process(job: dict) -> None:
         return
 
     api(f"/jobs/{job_id}/progress", "POST", {"detail": "running the agent"})
-    ok, note = run_agent(build_prompt(job), job_id)
+    ok, note = run_agent(build_prompt(job), job_id, LEVEL_TIMEOUTS.get(job["kind"], TIMEOUT))
     if not ok:
         # A non-zero exit is not proof of failure: the step cap or a transient
         # fetch error can end the run after the files are written. The
@@ -274,7 +276,7 @@ def process(job: dict) -> None:
     if problems:
         api(f"/jobs/{job_id}/progress", "POST", {"detail": "revising after validation"})
         log(f"{job_id}: retrying — {problems[0]}")
-        ok, note = run_agent(build_prompt(job, problems), job_id)
+        ok, note = run_agent(build_prompt(job, problems), job_id, LEVEL_TIMEOUTS.get(job["kind"], TIMEOUT))
         if not ok:
             cleanup(job_id)
             api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": note})
