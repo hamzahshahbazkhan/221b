@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from control.watsond.app import audit, services
 from control.watsond.app.main import (
     app,
+    disk,
     health,
     metrics,
     require_token,
@@ -147,6 +148,18 @@ class WatsonTests(unittest.TestCase):
                 events = audit.recent()
         self.assertEqual(events[0]["service"], "memos")
         self.assertEqual(events[0]["detail"], "verified:running")
+
+    def test_disk_route_returns_the_snapshot(self):
+        snapshot = {
+            "generated_at": "2026-11-22T00:00:00+00:00",
+            "filesystems": [],
+            "docker": {"available": True},
+        }
+        with patch("control.watsond.app.main.disk_snapshot", return_value=snapshot):
+            self.assertEqual(disk("cli"), snapshot)
+
+    def test_disk_route_is_registered(self):
+        self.assertIn("/system/disk", {route.path for route in app.routes})
 
 
 if __name__ == "__main__":

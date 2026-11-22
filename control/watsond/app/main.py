@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .audit import recent, record
 from .manifest import ManifestError, stack_entries
 from .services import ComposeError, UnknownServiceError, change_service, list_services
+from .system import disk_snapshot
 
 
 VERSION = "0.2.0"
@@ -153,6 +154,13 @@ def service_action(
         record(actor=actor, action=action, service=name, success=False, detail=str(exc))
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"service": name, "action": action, "status": "completed", "state": state}
+
+
+@app.get("/system/disk")
+def disk(_: str = Depends(require_token)) -> dict[str, object]:
+    """Report filesystem and Docker disk usage."""
+
+    return disk_snapshot()
 
 
 @app.get("/audit")
