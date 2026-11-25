@@ -23,13 +23,30 @@ scrape_configs:
     params:
       module: [http_2xx]
     static_configs:
-      - targets:
-          - http://__TAILSCALE_IP__:8080/status.php
-          - http://__TAILSCALE_IP__:2283/api/server/ping
-          - http://__TAILSCALE_IP__:5230/
-          - http://__TAILSCALE_IP__:5001/api/health
-          - http://__TAILSCALE_IP__:11435/
-          - https://researchhamza.vercel.app/
+      - targets: ["http://__TAILSCALE_IP__:8080/status.php"]
+        labels:
+          service: nextcloud
+      - targets: ["http://__TAILSCALE_IP__:2283/api/server/ping"]
+        labels:
+          service: immich
+      - targets: ["http://__TAILSCALE_IP__:5230/"]
+        labels:
+          service: memos
+      - targets: ["http://__TAILSCALE_IP__:5001/api/health"]
+        labels:
+          service: kavita
+      - targets: ["http://__TAILSCALE_IP__:11435/"]
+        labels:
+          service: open-webui
+      - targets: ["http://__TAILSCALE_IP__:3000/api/health"]
+        labels:
+          service: grafana
+      - targets: ["http://__TAILSCALE_IP__:3002/"]
+        labels:
+          service: homepage
+      - targets: ["https://researchhamza.vercel.app/"]
+        labels:
+          service: research-site
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

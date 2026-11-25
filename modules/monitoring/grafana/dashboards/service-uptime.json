@@ -417,7 +417,7 @@
             "uid": "prometheus"
           },
           "expr": "probe_success",
-          "legendFormat": "{{instance}}",
+          "legendFormat": "{{service}}",
           "instant": true,
           "format": "table"
         }
@@ -462,7 +462,7 @@
             "uid": "prometheus"
           },
           "expr": "probe_success",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{service}}"
         }
       ],
       "fieldConfig": {
@@ -511,7 +511,7 @@
             "uid": "prometheus"
           },
           "expr": "avg_over_time(probe_success[1h]) * 100",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{service}}"
         }
       ],
       "fieldConfig": {
@@ -560,7 +560,7 @@
             "uid": "prometheus"
           },
           "expr": "probe_duration_seconds",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{service}}"
         }
       ],
       "fieldConfig": {
@@ -607,7 +607,7 @@
             "uid": "prometheus"
           },
           "expr": "probe_http_status_code",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{service}}"
         }
       ],
       "fieldConfig": {
@@ -654,7 +654,7 @@
             "uid": "prometheus"
           },
           "expr": "probe_http_duration_seconds",
-          "legendFormat": "{{instance}} \u00b7 {{phase}}"
+          "legendFormat": "{{service}} \u00b7 {{phase}}"
         }
       ],
       "fieldConfig": {

@@ -1316,7 +1316,7 @@
             "uid": "prometheus"
           },
           "expr": "probe_success",
-          "legendFormat": "{{instance}}",
+          "legendFormat": "{{service}}",
           "instant": true,
           "format": "table"
         }
@@ -1361,7 +1361,7 @@
             "uid": "prometheus"
           },
           "expr": "probe_duration_seconds",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{service}}"
         }
       ],
       "fieldConfig": {

@@ -841,8 +841,17 @@ apply` (the settings are permanent, this is a belt-and-braces check).
 
 ### 9.4 Dashboards
 
-- **Homelab overview** — targets up, watsond, CPU, memory, root disk, network.
-- **Service uptime** — `probe_success` per endpoint and response time.
+- **Service status** — the Uptime-Kuma view: one card per service with UP/DOWN,
+  24-hour uptime percentage and average response, plus a table of every check.
+- **Homelab overview** — 29 panels in rows: health, CPU and load, memory,
+  storage, network, and per-endpoint status.
+- **Service uptime** — probe success, 1-hour availability, response time, HTTP
+  status codes, request timing by phase, and TLS certificate days remaining.
+
+Every blackbox target carries a `service` label, so panels and legends use names
+(Nextcloud, Immich, …) instead of raw URLs. The eight monitored services are the
+five stacks, Grafana, Homepage, and the published research site; watsond is
+covered by its own `watsond_up` metric.
 
 Both are provisioned from `modules/monitoring/grafana/dashboards/` and reload
 every 30 seconds; edit the JSON in Git, not the UI, if you want the change kept.
