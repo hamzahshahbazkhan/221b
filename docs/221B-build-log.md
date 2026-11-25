@@ -668,3 +668,15 @@ log limits apply when containers are next recreated. The new `/version` and
   not just `*.yaml`, so CSS and future assets land in the container.
 - Verified: config API returns four groups and datetime+search widgets,
   custom.css is linked, no container errors, health 9/9.
+
+## Homepage redesign reverted (2026-11-25)
+
+- The teal/glass redesign, extra dashboard links, and clock/search widgets were
+  reverted at the operator's request: the result looked worse than the previous
+  layout.
+- Restored `settings.yaml` and `services.yaml` from before the redesign
+  (three groups: Services, Control, Bots; zinc, `cardBlur: sm`). Removed
+  `custom.css` and `widgets.yaml`.
+- Kept two non-visual fixes from that change: Homepage runs as `PUID:PGID`
+  instead of root, and the render step copies every file from the configuration
+  directory rather than only `*.yaml`.

@@ -31,18 +31,6 @@
         description: Dashboards and alerts
         icon: grafana.png
         siteMonitor: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000/api/health
-    - Homelab overview:
-        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000/d/homelab-overview
-        description: CPU, memory, disk, containers
-        icon: grafana.png
-    - Service status:
-        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000/d/service-status
-        description: Every endpoint, up or down
-        icon: grafana.png
-    - Service uptime:
-        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000/d/service-uptime
-        description: Availability and latency
-        icon: grafana.png
     - Homepage:
         href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3002
         description: This page
@@ -51,6 +39,14 @@
         href: https://researchhamza.vercel.app
         description: Published notes
         icon: vercel.png
+    - Research repo:
+        href: https://github.com/hamzahshahbazkhan/research_auto
+        description: Source and history
+        icon: github.png
+    - Tailscale:
+        href: https://login.tailscale.com/admin/machines
+        description: Devices and access
+        icon: tailscale.png
 
 - Bots:
     - Control bot:
@@ -63,23 +59,5 @@
         icon: telegram.png
     - Alerts bot:
         href: https://t.me/alert_watson_bot
-        description: Alerts and status
+        description: Monitoring alerts
         icon: telegram.png
-
-- Bookmarks:
-    - Vercel:
-        href: https://vercel.com/dashboard
-        description: Deployments
-        icon: vercel.png
-    - GitHub:
-        href: https://github.com/hamzahshahbazkhan/research_auto
-        description: Research history
-        icon: github.png
-    - Tailscale:
-        href: https://login.tailscale.com/admin/machines
-        description: Devices and access
-        icon: tailscale.png
-    - OpenCode:
-        href: https://opencode.ai
-        description: Agent tooling
-        icon: opencode.png
