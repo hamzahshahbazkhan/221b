@@ -9,7 +9,7 @@ x-logging: &default-logging
 services:
   ollama:
     image: ollama/ollama:latest
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:11434:11434"
@@ -32,7 +32,7 @@ services:
 
   openwebui:
     image: ghcr.io/open-webui/open-webui:main
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:11435:8080"

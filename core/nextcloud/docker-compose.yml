@@ -9,7 +9,7 @@ x-logging: &default-logging
 services:
   nextcloud:
     image: nextcloud:apache
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:8080:80"
@@ -27,7 +27,7 @@ services:
 
   nextcloud-cron:
     image: nextcloud:apache
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     volumes:
       - ${DATA_ROOT}/nextcloud/html:/var/www/html

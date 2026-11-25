@@ -14,6 +14,7 @@ A private, reproducible, single-node homelab that is operated from a phone or a 
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | [Architecture](docs/architecture.md)      | Complete system design: access, control, services, apps, AI, data, security, operations, recovery |
 | [Build & Operations Guide](docs/guide.md) | Canonical end-to-end build, run, verify, and rebuild guide                                        |
+| [Lifecycle & Autostart](docs/lifecycle.md) | `221b` CLI, configuration file, boot modes, and recovery flows                                  |
 | [Build Log](docs/221B-build-log.md)       | Human record of what was built, what broke, and what remains                                      |
 | [AGENTS.md](AGENTS.md)                    | Working agreement for coding agents and contributors                                              |
 

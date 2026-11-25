@@ -4,6 +4,7 @@
 |---|---|
 | [Architecture](architecture.md) | Complete system design: access, control, services, apps, AI, data, security, operations, recovery |
 | [Build & Operations Guide](guide.md) | Canonical end-to-end build, verify, operate, and rebuild guide |
+| [Lifecycle & Autostart](lifecycle.md) | `221b` CLI, configuration, boot modes, and recovery flows |
 | [Build Log](221B-build-log.md) | Human record of what was built, what broke, and what remains |
 
 ## Planned documentation

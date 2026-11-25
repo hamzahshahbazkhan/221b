@@ -556,3 +556,28 @@ log limits apply when containers are next recreated. The new `/version` and
   challenge. Wiring a search provider is the next quality gain.
 - Per-level timeouts: shallow 420 s, deep 900 s, verydeep 1800 s.
 - Tests: 82.
+
+## Host lifecycle CLI and configurable autostart (2026-11-25)
+
+- Added `bin/221b`: status, up, down, restart, repair, logs, health, doctor,
+  disk, config, boot, tailscale, serve, install-units, setup, version, help.
+  Bash, `set -euo pipefail`, `--dry-run` and `--json`, per-command help.
+- Added `deploy/autostart.conf` with repository defaults. Effective config is
+  layered: repo → `/etc/221b` → `~/.config/221b` → `HOMELAB_<KEY>`. The
+  `HOMELAB_` prefix is deliberate: Bash cannot read variables whose names begin
+  with a digit, so `221B_...` was not usable.
+- `BOOT_MODE` selects the mechanism: `script` (one `221b.service` runs
+  `221b boot`, every other unit disabled) or `systemd` (native enablement,
+  `221b.service` handles stacks only). Default is `script`.
+- Stacks now interpolate `restart: ${RESTART_POLICY:-no}`; the default is `no`,
+  so nothing restarts unless asked. Applied live with `221b up --force`.
+- `221b down` never stops Tailscale; `221b tailscale off` is a separate,
+  confirmed command, because stopping it ends remote access.
+- Documented in `docs/lifecycle.md`, linked from the guide, README, and docs
+  index. Shell tests in `tests/test_221b.sh` run as part of `make test`.
+- Verified: `221b status` (5/5 stacks, 6/6 health, control up), `221b up --force`
+  recreated all containers with `restart=no`, shell suite passes, 82 unit tests
+  pass.
+- Remaining: `sudo 221b install-units` and `sudo 221b config apply` to switch
+  systemd to the new model; until then the old unit enablement remains and
+  `221b status` reports it as drift.

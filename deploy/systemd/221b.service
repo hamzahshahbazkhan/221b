@@ -1,16 +1,19 @@
 [Unit]
-Description=221B Compose stacks
-Requires=tailscaled.service docker.service
-After=network-online.target tailscaled.service docker.service
-Wants=network-online.target
+Description=221B boot orchestration
+Documentation=file:///srv/221B/docs/guide.md
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+ConditionPathExists=/srv/221B/bin/221b
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/srv/221B
-ExecStart=/usr/bin/make up
-ExecStop=/usr/bin/make down
+ExecStart=/usr/local/bin/221b boot
 TimeoutStartSec=0
+# A failed boot must be visible, not silent.
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

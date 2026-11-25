@@ -9,7 +9,7 @@ x-logging: &default-logging
 services:
   kavita:
     image: jvmilazz0/kavita:latest
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:5001:5000"

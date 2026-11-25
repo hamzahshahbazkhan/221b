@@ -9,7 +9,7 @@ x-logging: &default-logging
 services:
   memos:
     image: neosmemo/memos:stable
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:5230:5230"

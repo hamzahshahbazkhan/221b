@@ -3,7 +3,7 @@
 **Status:** canonical guide — current v1 plus the target end-to-end build  
 **Last updated:** 2026-10-27  
 **Replaces:** the legacy `homelab-guide.html` and `docs/221B-guide.html`  
-**Companion:** [Architecture](architecture.md) · [Build Log](221B-build-log.md)
+**Companion:** [Architecture](architecture.md) · [Lifecycle](lifecycle.md) · [Build Log](221B-build-log.md)
 
 > This guide is written to be followed on a clean host as well as used day to day.  
 > Commands use placeholders. Never paste real tokens into documentation, chat, screenshots, or Git.

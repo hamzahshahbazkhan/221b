@@ -1,0 +1,803 @@
+#!/usr/bin/env bash
+# 221b — host lifecycle CLI for the homelab.
+#
+# One entry point for starting, stopping, inspecting and configuring the host.
+# It never talks to the research/build workers directly; those are managed as
+# control-plane services.
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_dir/../deploy/manifest.yaml" ]]; then
+  ROOT="$(cd "$script_dir/.." && pwd)"
+else
+  ROOT="${HOMELAB_ROOT:-/srv/221B}"
+fi
+PYTHON="${PYTHON:-$ROOT/.venv/bin/python}"
+[[ -x "$PYTHON" ]] || PYTHON="python3"
+MANIFEST="$ROOT/deploy/manifest.yaml"
+
+DRY_RUN=0
+JSON=0
+declare -A CFG=()
+declare -A CFG_SOURCE=()
+
+CONTROL_UNITS=(watsond watsonbot researchbot research-worker)
+AUTOSTART_UNITS=(tailscaled watsond watsonbot researchbot research-worker)
+
+# ── output ────────────────────────────────────────────────────────────────────
+
+info() { printf '%s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+run() {
+  if ((DRY_RUN)); then
+    printf '+ %s\n' "$*"
+    return 0
+  fi
+  "$@"
+}
+
+as_root() {
+  if ((EUID == 0)); then
+    run "$@"
+    return
+  fi
+  if ((DRY_RUN)); then
+    run sudo "$@"
+    return
+  fi
+  # Prefer the unprivileged call: polkit allows some unit actions for the
+  # owning user, and that avoids a password prompt mid-command.
+  if "$@" 2>/dev/null; then
+    return 0
+  fi
+  run sudo "$@"
+}
+
+# ── configuration ─────────────────────────────────────────────────────────────
+
+read_conf_file() {
+  local file="$1" line key value
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"
+    [[ "$line" =~ ^[[:space:]]*([A-Z_][A-Z0-9_]*)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    value="${value%"${value##*[![:space:]]}"}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%\"}"; value="${value#\"}"
+    value="${value%\'}"; value="${value#\'}"
+    CFG["$key"]="$value"
+    CFG_SOURCE["$key"]="$file"
+  done <"$file"
+}
+
+load_config() {
+  CFG=()
+  CFG_SOURCE=()
+  read_conf_file "$ROOT/deploy/autostart.conf"
+  read_conf_file "/etc/221b/config.conf"
+  read_conf_file "${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
+
+  local key env_key
+  for key in "${!CFG[@]}"; do
+    env_key="HOMELAB_$key"
+    if [[ -n "${!env_key:-}" ]]; then
+      CFG["$key"]="${!env_key}"
+      CFG_SOURCE["$key"]="environment"
+    fi
+  done
+}
+
+cfg() { printf '%s' "${CFG[$1]:-}"; }
+
+is_on() { [[ "$(cfg "$1")" == "on" ]]; }
+
+validate_config() {
+  local errors=0
+
+  need() {
+    local key="$1"
+    if [[ -z "$(cfg "$key")" ]]; then
+      printf 'missing key: %s\n' "$key" >&2
+      errors=$((errors + 1))
+      return 1
+    fi
+    return 0
+  }
+
+  onoff() {
+    local key="$1" value
+    value="$(cfg "$key")"
+    if [[ "$value" != "on" && "$value" != "off" ]]; then
+      printf '%s must be on or off, got: %s\n' "$key" "$value" >&2
+      errors=$((errors + 1))
+    fi
+  }
+
+  number() {
+    local key="$1" value
+    value="$(cfg "$key")"
+    [[ "$value" =~ ^[0-9]+$ ]] || {
+      printf '%s must be a number, got: %s\n' "$key" "$value" >&2
+      errors=$((errors + 1))
+    }
+  }
+
+  need BOOT_MODE
+  case "$(cfg BOOT_MODE)" in
+    script | systemd) ;;
+    *) printf 'BOOT_MODE must be script or systemd, got: %s\n' "$(cfg BOOT_MODE)" >&2; errors=$((errors + 1)) ;;
+  esac
+
+  onoff AUTOSTART_TAILSCALE
+  onoff AUTOSTART_CONTROL_PLANE
+  onoff AUTOSTART_STACKS
+  onoff CONFIRM_DOWN
+  onoff STOP_TAILSCALE_ON_DOWN
+
+  case "$(cfg AUTOSTART_STACK_GROUP)" in
+    all | core) ;;
+    *) printf 'AUTOSTART_STACK_GROUP must be all or core\n' >&2; errors=$((errors + 1)) ;;
+  esac
+  case "$(cfg DEFAULT_UP_GROUP)" in
+    all | core) ;;
+    *) printf 'DEFAULT_UP_GROUP must be all or core\n' >&2; errors=$((errors + 1)) ;;
+  esac
+
+  case "$(cfg RESTART_POLICY)" in
+    no | always | unless-stopped) ;;
+    on-failure | on-failure:*) ;;
+    *) printf 'RESTART_POLICY is not a Docker policy: %s\n' "$(cfg RESTART_POLICY)" >&2; errors=$((errors + 1)) ;;
+  esac
+
+  number TAILSCALE_WAIT_SECONDS
+  number HEALTH_RETRIES
+  number COMPOSE_TIMEOUT_SECONDS
+
+  ((errors == 0)) || die "$errors configuration problem(s); run: 221b config check"
+}
+
+# ── manifest and stacks ───────────────────────────────────────────────────────
+
+stack_names() { "$PYTHON" "$ROOT/scripts/manifest.py" names; }
+
+stack_path() {
+  local name="$1" row stack path
+  while IFS=$'\t' read -r stack path; do
+    if [[ "$stack" == "$name" ]]; then
+      printf '%s' "$path"
+      return 0
+    fi
+  done < <(paste <("$PYTHON" "$ROOT/scripts/manifest.py" names) <("$PYTHON" "$ROOT/scripts/manifest.py" paths))
+  return 1
+}
+
+stacks_in_group() {
+  local group="$1" stack path
+  while IFS=$'\t' read -r stack path; do
+    case "$group" in
+      all) printf '%s\n' "$stack" ;;
+      core)
+        if [[ "$path" == core/* ]]; then
+          printf '%s\n' "$stack"
+        fi
+        ;;
+    esac
+  done < <(paste <(stack_names) <(for s in $(stack_names); do stack_path "$s"; echo; done))
+}
+
+compose() {
+  local stack="$1"
+  shift
+  local path
+  path="$(stack_path "$stack")" || die "unknown stack: $stack"
+  (
+    export RESTART_POLICY="$(cfg RESTART_POLICY)"
+    run docker compose --env-file "$ROOT/.env" -f "$ROOT/$path/docker-compose.yml" "$@"
+  )
+}
+
+tailscale_address() {
+  ip -4 -o addr show tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1
+}
+
+wait_for_tailscale() {
+  local want attempts deadline
+  want="$(sed -n 's/^TAILSCALE_IP=//p' "$ROOT/.env" 2>/dev/null | tr -d "\"' ")"
+  [[ -n "$want" ]] || die "TAILSCALE_IP is not set in $ROOT/.env"
+  attempts="$(cfg TAILSCALE_WAIT_SECONDS)"
+  deadline=$((attempts / 2))
+
+  if ((DRY_RUN)); then
+    info "+ wait for $want (up to ${attempts}s)"
+    return 0
+  fi
+
+  for ((i = 1; i <= deadline; i++)); do
+    if [[ "$(tailscale_address)" == "$want" ]]; then
+      info "tailscale: $want"
+      return 0
+    fi
+    if ((i % 15 == 0)); then
+      info "waiting for $want (${i}/${deadline})"
+    fi
+    sleep 2
+  done
+  die "$want did not appear within ${attempts}s; check: 221b tailscale on"
+}
+
+# ── commands ──────────────────────────────────────────────────────────────────
+
+cmd_help() {
+  local topic="${1:-}"
+  if [[ -n "$topic" ]]; then
+    help_topic "$topic"
+    return
+  fi
+  cat <<'EOF'
+221b — host lifecycle for the homelab
+
+Usage: 221b <command> [options]
+
+Everyday
+  status                 docker, tailscale, stacks, control plane, health
+  up [core|all|<stack>]  start stacks, control plane, then verify
+  down                   stop control plane and stacks (tailscale stays)
+  restart <stack>        restart one stack
+  repair                 force-recreate detached stacks
+  logs <stack> [-f]      show container logs
+
+Inspect
+  health                 HTTP health checks for every stack
+  doctor                 host, secret, and configuration checks
+  disk                   filesystem, journal, and Docker usage
+
+Configure
+  config                 effective configuration and where it came from
+  config check           validate the configuration, change nothing
+  config set K=V         write a value to ~/.config/221b/config.conf
+  config apply           reconcile systemd with the configuration
+
+Boot
+  boot                   what 221b.service runs; idempotent
+  install-units          install systemd units and apply the boot mode
+  serve                  configure tailscale serve for watsond
+  tailscale on|off       start or stop the tailnet interface
+
+Setup
+  setup                  first run: env, directories, venv, network
+  version                print the CLI and manifest versions
+  help [command]         this help, or details for one command
+
+Global options
+  --dry-run              print commands instead of running them
+  --json                 machine-readable output where supported
+  -h, --help             this help; 221b help <command> for details
+EOF
+}
+
+help_topic() {
+  case "$1" in
+    up) cat <<'EOF'
+221b up [core|all|<stack>]
+
+Starts stacks, then the control plane, then verifies health.
+
+  core        only core/ stacks (nextcloud, immich, memos)
+  all         every stack in the manifest (default from DEFAULT_UP_GROUP)
+  <stack>     one stack by name, e.g. `221b up memos`
+
+Idempotent: running it again starts nothing that is already running.
+Exits non-zero if a stack fails to start or health checks do not pass.
+EOF
+      ;;
+    down) cat <<'EOF'
+221b down
+
+Stops the control plane, then every stack. Tailscale is left running so you
+keep your way back in. To stop the network too: 221b tailscale off
+Confirmation is controlled by CONFIRM_DOWN in the config.
+EOF
+      ;;
+    status) cat <<'EOF'
+221b status
+
+Prints one line per layer, top to bottom, plus warnings:
+
+  docker · tailscaled · stacks · control plane · health · config source
+
+Warnings cover unit/config drift, mismatched container restart policies,
+and stale running jobs.
+EOF
+      ;;
+    config) cat <<'EOF'
+221b config [check|apply|set K=V]
+
+  config            show effective values and the file each came from
+  config check      validate values; exit non-zero on problems
+  config set K=V    write one value to ~/.config/221b/config.conf
+  config apply      reconcile systemd with BOOT_MODE and the autostart flags
+
+Precedence: deploy/autostart.conf → /etc/221b/config.conf →
+~/.config/221b/config.conf → HOMELAB_<KEY> environment variables.
+EOF
+      ;;
+    boot) cat <<'EOF'
+221b boot
+
+Reads the configuration and starts what is enabled: tailscale, then stacks,
+then the control plane. Run at boot by 221b.service. Safe to run by hand.
+EOF
+      ;;
+    tailscale) cat <<'EOF'
+221b tailscale on|off
+
+Starts or stops tailscaled. `off` warns first because remote access ends:
+if you are connected over the tailnet, you will need the LAN or console.
+EOF
+      ;;
+    *) printf 'error: no help for: %s\n' "$1" >&2; return 1 ;;
+  esac
+}
+
+cmd_version() {
+  local version="0.1.0"
+  if ((JSON)); then
+    printf '{"cli":"%s","root":"%s"}\n' "$version" "$ROOT"
+  else
+    printf '221b %s (%s)\n' "$version" "$ROOT"
+  fi
+}
+
+cmd_config() {
+  local action="${1:-show}"
+  case "$action" in
+    show | "") 
+      load_config
+      printf '%-28s %-12s %s\n' KEY VALUE SOURCE
+      local key
+      for key in $(printf '%s\n' "${!CFG[@]}" | sort); do
+        printf '%-28s %-12s %s\n' "$key" "${CFG[$key]}" "${CFG_SOURCE[$key]}"
+      done
+      ;;
+    check)
+      load_config
+      validate_config
+      info "configuration ok"
+      ;;
+    set)
+      [[ -n "${2:-}" ]] || die "usage: 221b config set KEY=VALUE"
+      local pair="$2" key value target
+      key="${pair%%=*}"
+      value="${pair#*=}"
+      [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || die "invalid key: $key"
+      target="${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
+      mkdir -p "$(dirname "$target")"
+      touch "$target"
+      if grep -qE "^${key}=" "$target"; then
+        sed -i "s|^${key}=.*|${key}=${value}|" "$target"
+      else
+        printf '%s=%s\n' "$key" "$value" >>"$target"
+      fi
+      info "set $key=$value in $target"
+      ;;
+    apply)
+      load_config
+      validate_config
+      cmd_config_apply
+      ;;
+    *)
+      die "unknown config action: $action"
+      ;;
+  esac
+}
+
+cmd_status() {
+  load_config
+  validate_config
+
+  local docker_state tail_state address stacks_running stacks_total
+  docker_state="$(systemctl is-active docker 2>/dev/null || true)"
+  tail_state="$(systemctl is-active tailscaled 2>/dev/null || true)"
+  address="$(tailscale_address)"
+  stacks_total="$(stack_names | wc -l | tr -d ' ')"
+  stacks_running=0
+
+  local -A running=()
+  while read -r project; do
+    [[ -n "$project" ]] && running["$project"]=1
+  done < <(docker ps --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null | sort -u)
+
+  local stack stopped="" running_list=""
+  for stack in $(stack_names); do
+    if [[ -n "${running[$stack]:-}" ]]; then
+      stacks_running=$((stacks_running + 1))
+      running_list+="$stack "
+    else
+      stopped+="$stack "
+    fi
+  done
+
+  local control_state="down" unit
+  local up_units=0
+  for unit in "${CONTROL_UNITS[@]}"; do
+    [[ "$(systemctl is-active "$unit" 2>/dev/null || true)" == "active" ]] && up_units=$((up_units + 1))
+  done
+  ((up_units == ${#CONTROL_UNITS[@]})) && control_state="up"
+  ((up_units > 0 && up_units < ${#CONTROL_UNITS[@]})) && control_state="partial ($up_units/${#CONTROL_UNITS[@]})"
+
+  local health_line="skipped"
+  if ((stacks_running > 0)); then
+    health_line="$("$PYTHON" "$ROOT/scripts/health.py" 2>/dev/null | tail -1 || true)"
+    health_line="${health_line#health: }"
+    [[ -n "$health_line" ]] || health_line="unavailable"
+  fi
+
+  local docker_label="$docker_state" tail_label="$tail_state"
+  [[ "$docker_state" == "active" ]] && docker_label="up"
+  [[ "$tail_state" == "active" ]] && tail_label="up"
+
+  if ((JSON)); then
+    printf '{"docker":"%s","tailscale":"%s","address":"%s","stacks_running":%d,"stacks_total":%d,"control":"%s","health":"%s"}\n' \
+      "$docker_state" "$tail_state" "$address" "$stacks_running" "$stacks_total" "$control_state" "$health_line"
+    return
+  fi
+
+  printf '%-12s %s\n' docker "$docker_label"
+  if [[ -n "$address" ]]; then
+    printf '%-12s %-10s %s\n' tailscaled "$tail_label" "$address"
+  else
+    printf '%-12s %-10s %s\n' tailscaled "$tail_label" "no address"
+  fi
+  printf '%-12s %s\n' stacks "${stacks_running}/${stacks_total}${running_list:+  $running_list}${stopped:+· stopped: $stopped}"
+  printf '%-12s %s\n' control "$control_state"
+  printf '%-12s %s\n' health "$health_line"
+  printf '%-12s %s\n' config "$(cfg BOOT_MODE) mode · restart=$(cfg RESTART_POLICY) · $(cfg_source_label)"
+
+  drift_warnings
+}
+
+cfg_source_label() {
+  local key source=""
+  for key in "${!CFG_SOURCE[@]}"; do
+    case "${CFG_SOURCE[$key]}" in
+      */221b/config.conf) source="$HOME/.config"; break ;;
+      /etc/221b/*) source="/etc"; break ;;
+    esac
+  done
+  printf '%s' "${source:-repo defaults}"
+}
+
+drift_warnings() {
+  local unit enabled offenders=()
+
+  if [[ "$(cfg BOOT_MODE)" == "script" ]]; then
+    for unit in "${AUTOSTART_UNITS[@]}"; do
+      enabled="$(systemctl is-enabled "$unit" 2>/dev/null || true)"
+      [[ "$enabled" == "enabled" ]] && offenders+=("$unit")
+    done
+    if ((${#offenders[@]})); then
+      warn "${#offenders[@]} units enabled in systemd but BOOT_MODE=script (${offenders[*]}); run: 221b config apply"
+    fi
+  fi
+
+  local expected actual mismatched=0
+  expected="$(cfg RESTART_POLICY)"
+  while read -r container policy; do
+    [[ -n "$container" ]] || continue
+    case "$expected:$policy" in
+      no:no | always:always | unless-stopped:unless-stopped) ;;
+      on-failure*:on-failure*) ;;
+      *) mismatched=$((mismatched + 1)) ;;
+    esac
+  done < <(docker ps --format '{{.Names}}' 2>/dev/null | while read -r c; do
+    printf '%s %s\n' "$c" "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$c" 2>/dev/null || echo unknown)"
+  done)
+  if ((mismatched > 0)); then
+    warn "$mismatched containers use a restart policy that differs from RESTART_POLICY=$expected; run: 221b up --force"
+  fi
+}
+
+cmd_up() {
+  load_config
+  validate_config
+  local group="" force=0
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --force) force=1 ;;
+      *) group="$arg" ;;
+    esac
+  done
+  group="${group:-$(cfg DEFAULT_UP_GROUP)}"
+
+  if is_on AUTOSTART_TAILSCALE || [[ "$(systemctl is-active tailscaled 2>/dev/null || true)" == "active" ]]; then
+    if [[ "$(systemctl is-active tailscaled 2>/dev/null || true)" != "active" ]]; then
+      as_root systemctl start tailscaled
+    fi
+    wait_for_tailscale
+  else
+    warn "tailscaled is off; stacks will fail to bind. Run: 221b tailscale on"
+  fi
+
+  run docker network inspect 221b-net >/dev/null 2>&1 || run docker network create 221b-net
+
+  local stacks
+  if [[ "$group" == "all" || "$group" == "core" ]]; then
+    stacks="$(stacks_in_group "$group")"
+  else
+    stack_path "$group" >/dev/null || die "unknown stack or group: $group"
+    stacks="$group"
+  fi
+
+  local stack
+  for stack in $stacks; do
+    info "==> $stack"
+    if ((force)); then
+      compose "$stack" up -d --pull missing --force-recreate || die "failed to start $stack"
+    else
+      compose "$stack" up -d --pull missing || die "failed to start $stack"
+    fi
+  done
+
+  if is_on AUTOSTART_CONTROL_PLANE || [[ "$(systemctl is-active watsond 2>/dev/null || true)" == "active" ]]; then
+    start_control_plane
+  fi
+
+  if ((DRY_RUN)); then
+    info "+ health checks"
+    return
+  fi
+  info ""
+  cmd_status
+}
+
+start_control_plane() {
+  local unit
+  if [[ "$(systemctl is-active watsond 2>/dev/null || true)" != "active" ]]; then
+    as_root systemctl start watsond
+  fi
+  for ((i = 0; i < 20; i++)); do
+    if curl -fsS -m 2 http://127.0.0.1:8765/health >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+  for unit in watsonbot researchbot research-worker; do
+    if [[ "$(systemctl is-active "$unit" 2>/dev/null || true)" != "active" ]]; then
+      as_root systemctl start "$unit"
+    fi
+  done
+  info "control plane: started"
+}
+
+cmd_down() {
+  load_config
+  validate_config
+  if is_on CONFIRM_DOWN && [[ "${1:-}" != "--yes" ]]; then
+    printf 'Stop the control plane and every stack? [y/N] '
+    read -r answer
+    [[ "$answer" == "y" || "$answer" == "Y" ]] || die "aborted"
+  fi
+
+  local unit
+  for unit in research-worker researchbot watsonbot watsond; do
+    as_root systemctl stop "$unit" || true
+  done
+
+  local stack
+  for stack in $(stack_names); do
+    info "==> $stack"
+    compose "$stack" down || warn "could not stop $stack"
+  done
+
+  if is_on STOP_TAILSCALE_ON_DOWN; then
+    warn "STOP_TAILSCALE_ON_DOWN=on: stopping tailscaled; remote access ends"
+    as_root systemctl stop tailscaled
+  fi
+  info "stopped"
+}
+
+cmd_restart() {
+  local stack="${1:-}"
+  [[ -n "$stack" ]] || die "usage: 221b restart <stack>"
+  load_config
+  validate_config
+  compose "$stack" restart
+}
+
+cmd_repair() {
+  load_config
+  validate_config
+  local stack
+  for stack in $(stack_names); do
+    info "==> $stack"
+    compose "$stack" up -d --force-recreate || die "failed to repair $stack"
+  done
+  info "repaired"
+}
+
+cmd_logs() {
+  local stack="${1:-}" follow="${2:-}"
+  [[ -n "$stack" ]] || die "usage: 221b logs <stack> [-f]"
+  load_config
+  validate_config
+  if [[ "$follow" == "-f" ]]; then
+    compose "$stack" logs -f
+  else
+    compose "$stack" logs --tail 100
+  fi
+}
+
+cmd_health() {
+  "$PYTHON" "$ROOT/scripts/health.py"
+}
+
+cmd_doctor() {
+  load_config
+  validate_config
+  "$ROOT/scripts/preflight.sh"
+  config_drift_check
+}
+
+config_drift_check() {
+  local unit enabled
+  if [[ "$(cfg BOOT_MODE)" == "script" ]]; then
+    for unit in "${AUTOSTART_UNITS[@]}"; do
+      enabled="$(systemctl is-enabled "$unit" 2>/dev/null || true)"
+      [[ "$enabled" == "enabled" ]] && warn "drift: $unit enabled but BOOT_MODE=script"
+    done
+  else
+    if [[ "$(systemctl is-enabled 221b.service 2>/dev/null || true)" != "enabled" ]]; then
+      warn "drift: BOOT_MODE=systemd but 221b.service is not enabled"
+    fi
+  fi
+  return 0
+}
+
+cmd_disk() {
+  ( cd "$ROOT" && make disk )
+}
+
+cmd_tailscale() {
+  local action="${1:-}"
+  case "$action" in
+    on)
+      as_root systemctl start tailscaled
+      wait_for_tailscale
+      ;;
+    off)
+      warn "remote tailnet access ends when tailscaled stops"
+      if [[ "${2:-}" != "--yes" ]]; then
+        printf 'Type "off" to confirm: '
+        read -r answer
+        [[ "$answer" == "off" ]] || die "aborted"
+      fi
+      as_root systemctl stop tailscaled
+      info "tailscale stopped"
+      ;;
+    *) die "usage: 221b tailscale on|off" ;;
+  esac
+}
+
+cmd_boot() {
+  load_config
+  validate_config
+  info "boot: mode=$(cfg BOOT_MODE)"
+  if is_on AUTOSTART_TAILSCALE; then
+    as_root systemctl start tailscaled
+    wait_for_tailscale
+  else
+    info "boot: tailscale off"
+  fi
+  if is_on AUTOSTART_STACKS; then
+    cmd_up "$(cfg AUTOSTART_STACK_GROUP)" --yes >/dev/null
+  else
+    info "boot: stacks off"
+  fi
+  if is_on AUTOSTART_CONTROL_PLANE; then
+    start_control_plane
+  else
+    info "boot: control plane off"
+  fi
+}
+
+cmd_serve() {
+  as_root tailscale serve --bg --https=443 http://127.0.0.1:8765
+  info "serve: https://<host>.<tailnet>.ts.net -> 127.0.0.1:8765"
+}
+
+cmd_install_units() {
+  local unit
+  as_root install -m 755 "$ROOT/bin/221b" /usr/local/bin/221b
+  for unit in "$ROOT"/deploy/systemd/*.service; do
+    as_root install -m 644 "$unit" /etc/systemd/system/
+  done
+  as_root systemctl daemon-reload
+  info "installed: /usr/local/bin/221b and systemd units"
+  info "next: 221b config apply   (disable/enable units per BOOT_MODE)"
+}
+
+cmd_config_apply() {
+  local unit
+  if [[ "$(cfg BOOT_MODE)" == "script" ]]; then
+    as_root systemctl enable 221b.service >/dev/null 2>&1 || true
+    for unit in "${AUTOSTART_UNITS[@]}"; do
+      as_root systemctl disable "$unit" >/dev/null 2>&1 || true
+    done
+    info "script mode: 221b.service enabled, ${#AUTOSTART_UNITS[@]} units disabled"
+  else
+    as_root systemctl disable 221b.service >/dev/null 2>&1 || true
+    if is_on AUTOSTART_TAILSCALE; then
+      as_root systemctl enable tailscaled >/dev/null 2>&1 || true
+    else
+      as_root systemctl disable tailscaled >/dev/null 2>&1 || true
+    fi
+    for unit in "${CONTROL_UNITS[@]}"; do
+      if is_on AUTOSTART_CONTROL_PLANE; then
+        as_root systemctl enable "$unit" >/dev/null 2>&1 || true
+      else
+        as_root systemctl disable "$unit" >/dev/null 2>&1 || true
+      fi
+    done
+    info "systemd mode: native enablement applied"
+  fi
+}
+
+cmd_setup() {
+  if [[ -f "$ROOT/.env" ]]; then
+    info ".env already exists; refusing to overwrite"
+  else
+    ( cd "$ROOT" && make bootstrap )
+  fi
+  mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/221b"
+  if [[ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf" ]]; then
+    cp "$ROOT/deploy/autostart.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
+    info "created ${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
+  fi
+  info "next: edit $ROOT/.env, then: 221b doctor && 221b up"
+}
+
+# ── dispatch ──────────────────────────────────────────────────────────────────
+
+main() {
+  local command="" arg
+  while (($#)); do
+    case "$1" in
+      --dry-run) DRY_RUN=1; shift ;;
+      --json) JSON=1; shift ;;
+      -h | --help) cmd_help; return 0 ;;
+      *) break ;;
+    esac
+  done
+  command="${1:-status}"
+  shift || true
+
+  case "$command" in
+    status) cmd_status ;;
+    up) cmd_up "$@" ;;
+    down) cmd_down "$@" ;;
+    restart) cmd_restart "$@" ;;
+    repair) cmd_repair ;;
+    logs) cmd_logs "$@" ;;
+    health) cmd_health ;;
+    doctor) cmd_doctor ;;
+    disk) cmd_disk ;;
+    config) cmd_config "$@" ;;
+    boot) cmd_boot ;;
+    tailscale) cmd_tailscale "$@" ;;
+    serve) cmd_serve ;;
+    install-units) cmd_install_units ;;
+    setup) cmd_setup ;;
+    version) cmd_version ;;
+    help) cmd_help "$@" ;;
+    *) die "unknown command: $command (try: 221b help)" ;;
+  esac
+}
+
+if [[ "${LIB_MODE:-0}" != "1" ]]; then
+  main "$@"
+fi

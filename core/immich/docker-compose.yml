@@ -10,7 +10,7 @@ services:
   immich-server:
     container_name: immich_server
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     ports:
       - "${TAILSCALE_IP}:2283:2283"
@@ -38,7 +38,7 @@ services:
   immich-machine-learning:
     container_name: immich_machine_learning
     image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     logging: *default-logging
     volumes:
       - model-cache:/cache
@@ -58,7 +58,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     networks:
       - default
 
@@ -74,7 +74,7 @@ services:
     volumes:
       - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
     shm_size: 128mb
-    restart: unless-stopped
+    restart: ${RESTART_POLICY:-no}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d immich"]
       interval: 10s

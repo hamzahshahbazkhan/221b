@@ -99,6 +99,7 @@ disk:
 	@bash $(ROOT)/scripts/disk-report.sh
 
 test:
+	@bash tests/test_221b.sh
 	@$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -v
 
 pull: check-core
