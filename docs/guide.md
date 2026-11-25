@@ -775,15 +775,24 @@ the research site).
 
 | What | URL |
 |---|---|
-| Grafana | `http://dpr:3000` or `http://<tailscale-ip>:3000` |
-| Homepage | `http://dpr:3002` or `http://<tailscale-ip>:3002` |
-| watsond API / `watson` CLI | `https://<serve-hostname>` (Serve maps `/` here) |
+| Grafana | `https://<serve-hostname>:8443` (after `221b serve`) or `http://<tailscale-ip>:3000` |
+| Homepage | `https://<serve-hostname>:10000` (after `221b serve`) or `http://<tailscale-ip>:3002` |
+| watsond API / `watson` CLI | `https://<serve-hostname>` |
 | Prometheus | not reachable from other devices — `127.0.0.1` only |
 
-The Serve hostname maps only `/` to the control API on port 8765. It does not
-proxy `/grafana` or any monitoring path, which is why `:3000` is the address to
-use. Both names resolve through MagicDNS, so `http://dpr:3000` works from any
-device on the tailnet.
+**Why the IP and not the name.** MagicDNS returns both an IPv4 (`100.x`) and an
+IPv6 (`fd7a:…`) record for the host. Grafana and Homepage bind only the IPv4
+address, and browsers prefer IPv6, so `http://dpr:3000` is refused before it
+reaches Grafana. Either use the explicit IPv4 address, or enable the HTTPS
+entries once:
+
+```bash
+sudo 221b serve
+```
+
+That maps three tailnet-only HTTPS endpoints: `/` to watsond, `:8443` to
+Grafana, and `:10000` to Homepage. Tailscale answers on both address families,
+so the names work from any device.
 
 ### 9.4 Dashboards
 
