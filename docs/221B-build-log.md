@@ -635,3 +635,21 @@ log limits apply when containers are next recreated. The new `/version` and
   `label_replace(..., ".*/([^/:]+):.*")`.
 - Homelab overview grew to 47 panels with a Containers row: CPU, memory,
   restarts in the last hour, running count, and OOM events.
+
+## Alert rules were firing on NoData (2026-11-25)
+
+- Symptom: three `DatasourceNoData` alerts active for over an hour while every
+  rule reported `inactive`, and the alerts bot's `/status` showed them.
+- Cause: the PromQL expressions used comparisons (`avail/size < 0.10`,
+  `MemAvailable < 512Mi`). PromQL filters series on a false comparison, so a
+  healthy system returns an empty result. Grafana treats that as NoData and
+  fires `DatasourceNoData`.
+- The three liveness rules had the opposite bug: `probe_success < 0`, `up < 0`
+  and `watsond_up < 0` can never be true, so they could never fire.
+- Fixed: every rule returns a plain number, thresholds live in the rule
+  condition (`< 1` for liveness, `> 90`/`> 95` for disk, `< 512Mi` for memory),
+  and `noDataState` is `OK`.
+- Grafana reads alerting provisioning only at startup, so a restart is required
+  after editing `rules.yml`; dashboard provisioning reloads on its own.
+- Verified: rules reloaded, stale alerts cleared to zero, `/status` returns
+  "Nothing firing".

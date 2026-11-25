@@ -862,14 +862,20 @@ every 30 seconds; edit the JSON in Git, not the UI, if you want the change kept.
 
 Grafana evaluates six provisioned rules against Prometheus:
 
-| Rule | Condition | For | Severity |
-|---|---|---|---|
-| Endpoint down | `probe_success == 0` | 5 m | critical |
-| Prometheus target down | `up == 0` | 5 m | critical |
-| watsond reports down | `watsond_up == 0` | 3 m | critical |
-| Disk below 10 percent | avail/size < 0.10 | 10 m | warning |
-| Disk below 5 percent | avail/size < 0.05 | 5 m | critical |
-| Memory below 512 MB | MemAvailable < 512Mi | 15 m | warning |
+| Rule | Query | Threshold | For | Severity |
+|---|---|---|---|---|
+| Endpoint down | `probe_success` | < 1 | 5 m | critical |
+| Prometheus target down | `up` | < 1 | 5 m | critical |
+| watsond reports down | `watsond_up` | < 1 | 3 m | critical |
+| Disk above 90 percent | used % | > 90 | 10 m | warning |
+| Disk above 95 percent | used % | > 95 | 5 m | critical |
+| Memory below 512 MB | `node_memory_MemAvailable_bytes` | < 512 Mi | 15 m | warning |
+
+Rules must return a **number**, never a comparison. `expr < 0.10` filters
+series in PromQL, so a healthy system returns no data — which Grafana reports as
+`DatasourceNoData` and alerts on. Thresholds belong in the rule condition, not
+in the query. `noDataState` is `OK` for the same reason: a scrape gap should not
+page.
 
 Delivery is the **@alert_watson_bot** Telegram bot. Its token and chat id are in
 `.env`; the rendered contact point lives at

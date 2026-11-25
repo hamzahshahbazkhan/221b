@@ -327,7 +327,7 @@ groups:
             datasourceUid: __expr__
             model:
               conditions:
-                - evaluator: {params: [0], type: lt}
+                - evaluator: {params: [1], type: lt}
               expression: A
               refId: C
               type: threshold
@@ -335,7 +335,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} is not answering"
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         isPaused: false
       - uid: target-down
@@ -355,7 +355,7 @@ groups:
             datasourceUid: __expr__
             model:
               conditions:
-                - evaluator: {params: [0], type: lt}
+                - evaluator: {params: [1], type: lt}
               expression: A
               refId: C
               type: threshold
@@ -363,7 +363,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "scrape target {{ $labels.job }} is down"
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         isPaused: false
       - uid: disk-low
@@ -375,7 +375,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.10
+              expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})
               instant: true
               range: false
               refId: A
@@ -383,7 +383,7 @@ groups:
             datasourceUid: __expr__
             model:
               conditions:
-                - evaluator: {params: [0], type: gt}
+                - evaluator: {params: [90], type: gt}
               expression: A
               refId: C
               type: threshold
@@ -391,7 +391,7 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "root filesystem below 10 percent free"
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         isPaused: false
       - uid: disk-critical
@@ -403,7 +403,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.05
+              expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})
               instant: true
               range: false
               refId: A
@@ -411,7 +411,7 @@ groups:
             datasourceUid: __expr__
             model:
               conditions:
-                - evaluator: {params: [0], type: gt}
+                - evaluator: {params: [95], type: gt}
               expression: A
               refId: C
               type: threshold
@@ -419,7 +419,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "root filesystem below 5 percent free"
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         isPaused: false
       - uid: memory-low
@@ -431,7 +431,7 @@ groups:
             datasourceUid: prometheus
             model:
               editorMode: code
-              expr: node_memory_MemAvailable_bytes < 512 * 1024 * 1024
+              expr: node_memory_MemAvailable_bytes
               instant: true
               range: false
               refId: A
@@ -439,7 +439,7 @@ groups:
             datasourceUid: __expr__
             model:
               conditions:
-                - evaluator: {params: [0], type: gt}
+                - evaluator: {params: [536870912], type: lt}
               expression: A
               refId: C
               type: threshold
@@ -447,7 +447,7 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "less than 512 MB of memory available"
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         isPaused: false
       - uid: watsond-down
@@ -467,7 +467,7 @@ groups:
             datasourceUid: __expr__
             model:
               conditions:
-                - evaluator: {params: [0], type: lt}
+                - evaluator: {params: [1], type: lt}
               expression: A
               refId: C
               type: threshold
@@ -475,7 +475,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "watsond is reporting itself down"
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         isPaused: false
 YAML
