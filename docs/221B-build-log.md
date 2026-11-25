@@ -653,3 +653,18 @@ log limits apply when containers are next recreated. The new `/version` and
   after editing `rules.yml`; dashboard provisioning reloads on its own.
 - Verified: rules reloaded, stale alerts cleared to zero, `/status` returns
   "Nothing firing".
+
+## Homepage redesign (2026-11-25)
+
+- Reworked the Homepage into four groups: Services, Control, Bots, Bookmarks.
+  Control now links to the three Grafana dashboards individually, so the page is
+  a front door rather than a duplicate of the metrics.
+- Added `widgets.yaml` with a clock and DuckDuckGo search, and `custom.css` for
+  the visual layer: teal-accented gradient background, frosted cards, hover
+  lift, glowing status dots, calmer typography.
+- Homepage now runs as `PUID:PGID`; as root it rewrote its own config directory
+  and blocked the render step. The mounted directory is owned by the same user.
+- `221b render-monitoring` now copies every file from the Homepage directory,
+  not just `*.yaml`, so CSS and future assets land in the container.
+- Verified: config API returns four groups and datetime+search widgets,
+  custom.css is linked, no container errors, health 9/9.

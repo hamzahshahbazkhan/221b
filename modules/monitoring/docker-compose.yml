@@ -126,6 +126,7 @@ services:
   homepage:
     image: ghcr.io/gethomepage/homepage:v0.10.9
     restart: ${RESTART_POLICY:-no}
+    user: "${PUID:-1000}:${PGID:-1000}"
     ports:
       - "${TAILSCALE_IP}:3002:3000"
     environment:

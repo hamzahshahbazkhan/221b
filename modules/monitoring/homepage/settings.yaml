@@ -1,17 +1,27 @@
 title: 221B
+description: Homelab
 theme: dark
-color: zinc
+color: slate
 headerStyle: boxed
 statusStyle: dot
 hideVersion: true
-cardBlur: sm
+fullWidth: true
+cardBlur: md
+target: _blank
 layout:
   Services:
     style: row
     columns: 3
+    icon: mdi-home
   Control:
     style: row
     columns: 3
+    icon: mdi-tune
   Bots:
     style: row
     columns: 3
+    icon: mdi-robot
+  Bookmarks:
+    style: row
+    columns: 4
+    icon: mdi-bookmark

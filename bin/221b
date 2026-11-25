@@ -251,7 +251,7 @@ render_monitoring() {
   # Homepage writes logs into its config directory, so run it from a writable
   # copy under DATA_ROOT rather than the repository.
   mkdir -p "$data/homepage-config"
-  cp "$ROOT"/modules/monitoring/homepage/*.yaml "$data/homepage-config/"
+  cp "$ROOT"/modules/monitoring/homepage/* "$data/homepage-config/"
 
   if [[ -f "$ROOT/modules/monitoring/prometheus/prometheus.yml.tmpl" ]]; then
     sed -e "s|__TAILSCALE_IP__|${TAILSCALE_IP:-}|g" \

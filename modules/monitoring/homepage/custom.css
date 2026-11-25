@@ -1,0 +1,105 @@
+:root {
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.12);
+  --surface: rgba(14, 18, 20, 0.55);
+  --surface-hover: rgba(20, 26, 28, 0.75);
+  --hairline: rgba(45, 212, 191, 0.12);
+  --hairline-strong: rgba(45, 212, 191, 0.38);
+}
+
+body {
+  background:
+    radial-gradient(1100px 700px at 15% -10%, rgba(45, 212, 191, 0.14) 0%, transparent 55%),
+    radial-gradient(900px 600px at 95% 0%, rgba(20, 184, 166, 0.08) 0%, transparent 50%),
+    #060708 fixed;
+  background-attachment: fixed;
+}
+
+/* Cards: frosted glass with a teal hairline instead of flat panels. */
+.service-container,
+.widget-container {
+  background: var(--surface) !important;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.service-container:hover,
+.widget-container:hover {
+  transform: translateY(-2px);
+  border-color: var(--hairline-strong);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+}
+
+/* Individual service tiles inside a card. */
+.service-block {
+  border-radius: 12px;
+  transition: background-color 140ms ease;
+}
+
+.service-block:hover {
+  background: var(--accent-soft);
+}
+
+/* Information widgets in the header. */
+.information-widget,
+.information-widgets {
+  color: rgba(226, 232, 240, 0.86);
+}
+
+.information-widget-resource,
+.information-widget-search {
+  border-radius: 12px;
+}
+
+/* Group headings: small caps, spaced, with the accent on hover. */
+.group h2,
+.group h3 {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  color: rgba(203, 213, 225, 0.72);
+}
+
+.group {
+  margin-bottom: 1.1rem;
+}
+
+/* Status dots: glow so up/down reads at a glance. */
+.status-green,
+.status-dot-green {
+  box-shadow: 0 0 8px rgba(45, 212, 191, 0.65);
+}
+
+.status-red,
+.status-dot-red {
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.65);
+}
+
+/* Keep the header readable over the gradient. */
+header {
+  background: transparent !important;
+}
+
+/* Slightly larger, calmer typography. */
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  letter-spacing: 0.005em;
+}
+
+/* Focus ring for keyboard users. */
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .service-container:hover,
+  .widget-container:hover {
+    transform: none;
+  }
+}
