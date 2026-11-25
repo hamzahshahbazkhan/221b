@@ -18,6 +18,8 @@ MANIFEST="$ROOT/deploy/manifest.yaml"
 
 DRY_RUN=0
 JSON=0
+# systemd system services may start without HOME; `set -u` would abort on it.
+HOME="${HOME:-/root}"
 declare -A CFG=()
 declare -A CFG_SOURCE=()
 
