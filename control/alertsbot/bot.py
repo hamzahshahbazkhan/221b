@@ -19,7 +19,10 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 
 
 TOKEN = os.environ.get("TELEGRAM_ALERTS_BOT_TOKEN", "")
-GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/")
+GRAFANA_URL = (
+    os.environ.get("GRAFANA_URL")
+    or f"http://{os.environ.get('TAILSCALE_IP', '127.0.0.1')}:3000"
+).rstrip("/")
 GRAFANA_API_TOKEN = os.environ.get("GRAFANA_API_TOKEN", "")
 GRAFANA_ADMIN_PASSWORD = os.environ.get("GRAFANA_ADMIN_PASSWORD", "")
 
