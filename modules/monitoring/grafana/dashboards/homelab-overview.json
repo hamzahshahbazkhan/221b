@@ -1887,7 +1887,7 @@
     },
     {
       "type": "row",
-      "title": "What is monitored",
+      "title": "Containers",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1897,17 +1897,286 @@
       }
     },
     {
+      "type": "timeseries",
+      "title": "CPU by container",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 74
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(8, sum by (svc) (label_replace(rate(container_cpu_usage_seconds_total{name!=\"\"}[5m]), \"svc\", \"$1\", \"image\", \".*/([^/:]+):.*\")) * 100)",
+          "legendFormat": "{{svc}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory by container",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 74
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(8, sum by (svc) (label_replace(container_memory_working_set_bytes{name!=\"\"}, \"svc\", \"$1\", \"image\", \".*/([^/:]+):.*\")))",
+          "legendFormat": "{{svc}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Restarts in the last hour",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 74
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (svc) (changes(container_start_time_seconds{name!=\"\"}[1h]))",
+          "legendFormat": "{{svc}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Containers running",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 82
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(container_last_seen{name!=\"\"} > time()-120)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "text": {
+          "valueSize": 28
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "OOM events",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 82
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(container_oom_events_total{name!=\"\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "text": {
+          "valueSize": 28
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "What is monitored",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 86
+      }
+    },
+    {
       "type": "text",
       "title": "Sources",
       "gridPos": {
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 74
+        "y": 87
       },
       "options": {
         "mode": "markdown",
-        "content": "**node-exporter** \u2014 CPU, load, PSI, memory, swap, filesystems, inodes, disk, network, temperature, uptime\n**blackbox-exporter** \u2014 HTTP checks for every service: Nextcloud, Immich, Memos, Kavita, Open WebUI, Grafana, Homepage, research site\n**watsond** \u2014 control-plane metrics: up, manifest stack count\n**Grafana** \u2014 six alert rules: endpoint down, target down, watsond down, disk 10%, disk 5%, memory 512 MB\n**Not yet covered** \u2014 per-container CPU/memory (needs cAdvisor), GPU, backup age\n"
+        "content": "**node-exporter** \u2014 CPU, load, PSI, memory, swap, filesystems, inodes, disk, network, temperature, uptime\n**blackbox-exporter** \u2014 HTTP checks for every service: Nextcloud, Immich, Memos, Kavita, Open WebUI, Grafana, Homepage, research site\n**watsond** \u2014 control-plane metrics: up, manifest stack count\n**cAdvisor** \u2014 per-container CPU, memory, restarts and OOM events (via containerd)\n**Grafana** \u2014 six alert rules: endpoint down, target down, watsond down, disk 10%, disk 5%, memory 512 MB\n**Not yet covered** \u2014 GPU, backup age, per-process detail\n"
       }
     }
   ]

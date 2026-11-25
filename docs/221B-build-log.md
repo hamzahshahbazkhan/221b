@@ -621,3 +621,17 @@ log limits apply when containers are next recreated. The new `/version` and
   missing zone or a closed port fails loudly instead of silently.
 - Verified the command output and dry-run; applying the zone needs root and is
   the operator's step.
+
+## Per-container metrics with cAdvisor (2026-11-25)
+
+- Added `cadvisor` to the monitoring stack: unprivileged, containerd socket
+  mounted read-only, 128 MB limit, listening on `127.0.0.1:8081`.
+- Docker 29 uses the containerd snapshotter, so cAdvisor's Docker layer lookup
+  fails (`/var/lib/docker/image/overlayfs/layerdb` does not exist). It now runs
+  with `--containerd=/run/containerd/containerd.sock --containerd-namespace=moby`
+  and sees all 16 containers.
+- Compose labels are not propagated through containerd, so the `name` label is
+  the container ID. Panels derive a short service name from the image tag with
+  `label_replace(..., ".*/([^/:]+):.*")`.
+- Homelab overview grew to 47 panels with a Containers row: CPU, memory,
+  restarts in the last hour, running count, and OOM events.

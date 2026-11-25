@@ -752,6 +752,7 @@ This host has 8 GB RAM and a 4 GB GPU. Run one large model at a time. Do not run
 |---|---|---|
 | node-exporter | `127.0.0.1:9100` | host CPU, memory, filesystem, network |
 | blackbox-exporter | `127.0.0.1:9115` | HTTP probes for "is it answering" |
+| cAdvisor | `127.0.0.1:8081` | per-container CPU, memory, restarts, OOM |
 | Prometheus | `127.0.0.1:9090` | scrape + 7-day TSDB |
 | Grafana | `${TAILSCALE_IP}:3000` | dashboards and alert rules |
 | Homepage | `${TAILSCALE_IP}:3002` | static link board |
@@ -843,8 +844,9 @@ apply` (the settings are permanent, this is a belt-and-braces check).
 
 - **Service status** — the Uptime-Kuma view: one card per service with UP/DOWN,
   24-hour uptime percentage and average response, plus a table of every check.
-- **Homelab overview** — 41 panels in rows: health, alerts, CPU and load, memory,
-  storage, network, services, and a panel explaining exactly what is monitored.
+- **Homelab overview** — 47 panels in rows: health, alerts, CPU and load,
+  memory, storage, network, services, containers, and a panel explaining exactly
+  what is monitored.
 - **Service uptime** — probe success, 1-hour availability, response time, HTTP
   status codes, request timing by phase, and TLS certificate days remaining.
 

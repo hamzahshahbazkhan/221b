@@ -580,8 +580,11 @@ Assistant API ┘
   5%, memory below 512 MB. Thresholds and retention are config keys, not code.
 - Homepage on `${TAILSCALE_IP}:3002` lists services; it holds no credentials
   and no service widgets.
-- cAdvisor remains optional and deferred; container restart-loop alerting
-  waits for it.
+- cAdvisor runs unprivileged against the containerd socket and supplies
+  per-container CPU, memory, restarts and OOM events. Docker 29 uses the
+  containerd snapshotter, so cAdvisor reaches containers through
+  `/run/containerd/containerd.sock` in the `moby` namespace; compose service
+  labels are not propagated, so panels derive short names from the image tag.
 - Nothing in this stack is public, and Prometheus never leaves loopback.
 
 ### 7.11 Backup and restore
