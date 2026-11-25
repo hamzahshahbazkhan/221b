@@ -287,7 +287,26 @@ contactPoints:
         settings:
           bottoken: ${TELEGRAM_ALERTS_BOT_TOKEN:-}
           chatid: "${chat}"
+          message: '{{ template "221b.telegram" . }}'
         disableResolveMessage: false
+YAML
+
+  cat >"$alerts/templates.yml" <<'YAML'
+apiVersion: 1
+templates:
+  - name: 221b.telegram
+    template: |
+      {{ define "221b.telegram" -}}
+      {{- range .Alerts }}
+      {{- if eq .Status "firing" }}🔴 {{ .Labels.alertname }}{{ with .Labels.service }} — {{ . }}{{ end }}
+      {{- with .Labels.severity }} · {{ . }}{{ end }}
+      {{- with .Annotations.summary }}
+      {{ . }}
+      {{- end }}
+      {{- else }}✅ Resolved: {{ .Labels.alertname }}{{ with .Labels.service }} — {{ . }}{{ end }}
+      {{- end }}
+      {{- end }}
+      {{- end }}
 YAML
 
   cat >"$alerts/policies.yml" <<YAML
@@ -479,6 +498,7 @@ groups:
         execErrState: Error
         isPaused: false
 YAML
+  chmod 600 "$alerts"/*.yml
 }
 
 tailscale_address() {

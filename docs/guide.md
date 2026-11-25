@@ -895,6 +895,19 @@ sudo systemctl daemon-reload && sudo systemctl enable --now alertsbot
 | `/test` | a message from the bot, proving delivery |
 | `/help` | what the bot does and where the dashboards are |
 
+Notifications use a provisioned message template, `221b.telegram`, rendered
+from `/srv/221B-data/monitoring/config/grafana-alerting/templates.yml`:
+
+```text
+🔴 Endpoint down — memos · critical
+memos is not answering
+```
+
+Resolved alerts render as `✅ Resolved: …`. The default Grafana template dumps
+every label and is intentionally replaced. Editing the template requires
+`221b render-monitoring` and a Grafana restart, because alerting provisioning is
+read only at startup.
+
 It reads alerts through a Grafana **service account** with the Viewer role
 (`GRAFANA_API_TOKEN`), falling back to `admin` + `GRAFANA_ADMIN_PASSWORD` only if
 no token is set. It never changes alerts and has no control-plane access.
