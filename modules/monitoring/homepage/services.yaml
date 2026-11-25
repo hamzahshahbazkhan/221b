@@ -2,23 +2,62 @@
     - Nextcloud:
         href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:8080
         description: Files, calendar, contacts
+        icon: nextcloud.png
+        siteMonitor: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:8080/status.php
     - Immich:
         href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:2283
-        description: Photos
+        description: Photos and videos
+        icon: immich.png
+        siteMonitor: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:2283/api/server/ping
     - Memos:
         href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:5230
-        description: Notes
+        description: Quick notes
+        icon: memos.png
+        siteMonitor: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:5230/
     - Kavita:
         href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:5001
         description: Books and comics
+        icon: kavita.png
+        siteMonitor: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:5001/api/health
     - Open WebUI:
         href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:11435
         description: Local chat
+        icon: open-webui.png
+        siteMonitor: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:11435/
 
 - Control:
     - Grafana:
         href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000
         description: Dashboards and alerts
+        icon: grafana.png
+        siteMonitor: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000/api/health
+    - Homepage:
+        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3002
+        description: This page
+        icon: homepage.png
     - Research site:
         href: https://researchhamza.vercel.app
         description: Published notes
+        icon: vercel.png
+    - Research repo:
+        href: https://github.com/hamzahshahbazkhan/research_auto
+        description: Source and history
+        icon: github.png
+    - Tailscale:
+        href: https://login.tailscale.com/admin/machines
+        description: Devices and access
+        icon: tailscale.png
+
+- Bots:
+    - Control bot:
+        href: https://t.me/whatson_221b_bot
+        description: Services, health, audit
+        icon: telegram.png
+    - Research bot:
+        href: https://t.me/researchwatson_bot
+        description: Shallow, deep, very deep notes
+        icon: telegram.png
+    - Alerts bot:
+        href: https://t.me/alert_watson_bot
+        description: Monitoring alerts
+        icon: telegram.png

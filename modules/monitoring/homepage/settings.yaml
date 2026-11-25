@@ -1,13 +1,17 @@
 title: 221B
 theme: dark
-color: slate
-headerStyle: clean
+color: zinc
+headerStyle: boxed
 statusStyle: dot
 hideVersion: true
+cardBlur: sm
 layout:
   Services:
     style: row
     columns: 3
   Control:
+    style: row
+    columns: 3
+  Bots:
     style: row
     columns: 3

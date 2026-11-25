@@ -771,7 +771,21 @@ curl -s 127.0.0.1:9090/api/v1/targets | jq '[.data.activeTargets[].health] | uni
 Expected: every target `up`, including the six blackbox probes (five stacks and
 the research site).
 
-### 9.3 Dashboards
+### 9.3 Access from another device
+
+| What | URL |
+|---|---|
+| Grafana | `http://dpr:3000` or `http://<tailscale-ip>:3000` |
+| Homepage | `http://dpr:3002` or `http://<tailscale-ip>:3002` |
+| watsond API / `watson` CLI | `https://<serve-hostname>` (Serve maps `/` here) |
+| Prometheus | not reachable from other devices — `127.0.0.1` only |
+
+The Serve hostname maps only `/` to the control API on port 8765. It does not
+proxy `/grafana` or any monitoring path, which is why `:3000` is the address to
+use. Both names resolve through MagicDNS, so `http://dpr:3000` works from any
+device on the tailnet.
+
+### 9.4 Dashboards
 
 - **Homelab overview** — targets up, watsond, CPU, memory, root disk, network.
 - **Service uptime** — `probe_success` per endpoint and response time.
@@ -779,7 +793,7 @@ the research site).
 Both are provisioned from `modules/monitoring/grafana/dashboards/` and reload
 every 30 seconds; edit the JSON in Git, not the UI, if you want the change kept.
 
-### 9.4 Alerts
+### 9.5 Alerts
 
 Grafana evaluates six provisioned rules against Prometheus:
 
@@ -812,7 +826,7 @@ docker stop memos-memos-1
 docker start memos-memos-1
 ```
 
-### 9.5 Retention and resources
+### 9.6 Retention and resources
 
 | Setting | Value | Where |
 |---|---|---|
@@ -824,7 +838,7 @@ docker start memos-memos-1
 The host has 8 GB. If memory gets tight, stop Open WebUI first; monitoring is
 capped and will not grow beyond its limits.
 
-### 9.6 Troubleshooting
+### 9.7 Troubleshooting
 
 | Symptom | Check |
 |---|---|
