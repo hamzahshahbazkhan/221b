@@ -843,8 +843,8 @@ apply` (the settings are permanent, this is a belt-and-braces check).
 
 - **Service status** — the Uptime-Kuma view: one card per service with UP/DOWN,
   24-hour uptime percentage and average response, plus a table of every check.
-- **Homelab overview** — 29 panels in rows: health, CPU and load, memory,
-  storage, network, and per-endpoint status.
+- **Homelab overview** — 41 panels in rows: health, alerts, CPU and load, memory,
+  storage, network, services, and a panel explaining exactly what is monitored.
 - **Service uptime** — probe success, 1-hour availability, response time, HTTP
   status codes, request timing by phase, and TLS certificate days remaining.
 
