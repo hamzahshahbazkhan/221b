@@ -876,6 +876,23 @@ Delivery is the **@alert_watson_bot** Telegram bot. Its token and chat id are in
 `/srv/221B-data/monitoring/config/grafana-alerting/`. The bot can only message a
 chat that has started it, so send `/start` to `@alert_watson_bot` once.
 
+The same bot also runs as a small read-only service, so the menu is useful:
+
+```bash
+sudo install -m 644 deploy/systemd/alertsbot.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now alertsbot
+```
+
+| Command | Returns |
+|---|---|
+| `/status` | firing alerts with severity, target and age |
+| `/test` | a message from the bot, proving delivery |
+| `/help` | what the bot does and where the dashboards are |
+
+It reads alerts through a Grafana **service account** with the Viewer role
+(`GRAFANA_API_TOKEN`), falling back to `admin` + `GRAFANA_ADMIN_PASSWORD` only if
+no token is set. It never changes alerts and has no control-plane access.
+
 ```bash
 # configure or rotate
 221b config set ALERTS_REPEAT_HOURS=4

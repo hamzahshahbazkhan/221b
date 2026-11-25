@@ -15,6 +15,7 @@ How the host starts, stops, and reports itself. Companion to
 | `watsonbot` | Telegram bot | outbound | control commands from the phone |
 | `researchbot` | Telegram bot | outbound | research jobs and results |
 | `research-worker` | service | — | runs the agent, validates, commits, pushes |
+| `alertsbot` | Telegram bot | outbound | answers /status from Grafana alerts |
 
 `221b` never talks to the bots; it starts and stops them as units. `watson`
 never touches Compose directly; it asks `watsond`. The research worker is not a

@@ -1,0 +1,1 @@
+"""Grafana alert Telegram bot."""
