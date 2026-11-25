@@ -28,7 +28,7 @@ for command in status up down restart repair logs health doctor disk config boot
   expect_contains "$help_output" "  $command" "help lists $command"
 done
 
-for topic in up down status config boot tailscale; do
+for topic in up down status config boot tailscale firewall; do
   if cmd_help "$topic" >/dev/null 2>&1; then pass "help topic $topic"; else fail "help topic $topic"; fi
 done
 
@@ -119,8 +119,26 @@ expect_contains "$boot_output" "boot: mode=script" "dry-run boot reads the mode"
 expect_contains "$boot_output" "boot: stacks off" "dry-run boot respects AUTOSTART_STACKS=off"
 expect_contains "$boot_output" "boot: control plane off" "dry-run boot respects control plane off"
 
-# ── config set ────────────────────────────────────────────────────────────────
+# ── firewall ──────────────────────────────────────────────────────────────────
 
+if command -v firewall-cmd >/dev/null 2>&1; then
+  apply_output="$(
+    DRY_RUN=1
+    cmd_firewall apply 2>&1
+  )"
+  expect_contains "$apply_output" "firewall-cmd --permanent --zone=tailscale --add-port=3000/tcp" "dry-run firewall apply prints the port rule"
+  expect_contains "$apply_output" "add-interface=tailscale0" "dry-run firewall apply binds the tailnet interface"
+else
+  pass "firewall tests skipped (firewall-cmd absent)"
+fi
+
+if (cmd_firewall nonsense) >/dev/null 2>&1; then
+  fail "unknown firewall action rejected"
+else
+  pass "unknown firewall action rejected"
+fi
+
+# ── config set ────────────────────────────────────────────────────────────────
 cmd_config set RESTART_POLICY=on-failure:3 >/dev/null 2>&1
 if grep -q '^RESTART_POLICY=on-failure:3$' "$XDG_CONFIG_HOME/221b/config.conf"; then
   pass "config set writes the user file"

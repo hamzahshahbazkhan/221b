@@ -150,5 +150,32 @@ for unit in 221b.service watsond.service watsonbot.service; do
   fi
 done
 
+# Tailnet firewall policy: the tailnet zone is the exposure boundary for
+# host-networked services such as Grafana. Docker-published ports bypass it.
+if command -v firewall-cmd >/dev/null 2>&1; then
+  if [[ "$(systemctl is-active firewalld 2>/dev/null || true)" == "active" ]]; then
+    tailnet_zone="$(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || true)"
+    if [[ "$tailnet_zone" == "tailscale" ]]; then
+      ok "firewall: tailscale0 is in the tailscale zone"
+    else
+      bad "firewall: tailscale0 is in zone '${tailnet_zone:-none}'; run: sudo 221b firewall apply"
+    fi
+    for tailnet_port in 3000/tcp 443/tcp; do
+      if firewall-cmd --zone=tailscale --query-port="$tailnet_port" >/dev/null 2>&1; then
+        ok "firewall: ${tailnet_port%/*} open on the tailnet"
+      else
+        bad "firewall: ${tailnet_port%/*} closed on the tailnet; run: sudo 221b firewall apply"
+      fi
+    done
+    if firewall-cmd --zone=tailscale --query-service=ssh >/dev/null 2>&1; then
+      ok "firewall: ssh open on the tailnet"
+    else
+      bad "firewall: ssh closed on the tailnet; run: sudo 221b firewall apply"
+    fi
+  else
+    warn "firewalld is not active; tailnet zone checks skipped"
+  fi
+fi
+
 printf '\npreflight: %d passed, %d failed, %d warnings\n' "$PASS" "$FAIL" "$WARN"
 [[ "$FAIL" -eq 0 ]]

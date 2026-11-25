@@ -118,6 +118,7 @@ Switching back is the same with `script`.
 221b config [check|apply|set K=V]
 221b boot
 221b tailscale on|off
+221b firewall show|check|apply
 221b serve
 221b install-units
 221b setup
@@ -240,6 +241,7 @@ $EDITOR .env               # passwords, TAILSCALE_IP
 | drift warning about units | `221b config apply` |
 | drift warning about restart policy | `221b up --force` |
 | boot did nothing | `journalctl -u 221b.service -n 50` |
+| Grafana unreachable, everything else works | `221b firewall check`; apply with `sudo 221b firewall apply` |
 
 ---
 

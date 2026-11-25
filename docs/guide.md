@@ -792,6 +792,53 @@ Tailscale Serve is used only for `watsond`, because the CLI needs a stable HTTPS
 endpoint. Monitoring deliberately has no Serve entries: it needs no TLS of its
 own and no subpaths.
 
+### 9.3.1 Firewall policy for the tailnet
+
+The host firewall is the exposure boundary, and it explains why monitoring
+behaves differently from the other stacks.
+
+- `firewalld` is active, with the default zone `public` allowing only `ssh` and
+  `dhcpv6-client`.
+- Docker-published ports (Nextcloud, Immich, Homepage, …) are DNAT-ed straight
+  into the container network and never traverse the host INPUT chain, so they
+  work regardless of the zone policy.
+- Grafana and Prometheus run on the host network, so their traffic does hit
+  INPUT. With `tailscale0` unassigned, it falls back to `public`, and packets
+  to port 3000 are rejected with `admin-prohibited` — which the client sees as
+  "no route to host".
+
+The fix is an explicit tailnet zone rather than an exception in `public`:
+
+```text
+zone tailscale  (tailscale0)   ssh, 3000/tcp, 443/tcp
+zone public     (LAN)          ssh
+zone docker     (br-*, docker0) accept
+```
+
+Apply it once:
+
+```bash
+sudo 221b firewall apply
+221b firewall check
+make doctor
+```
+
+What each port is for:
+
+| Port | Service | Why |
+|---|---|---|
+| 443 | Tailscale Serve | `watson` CLI endpoint for watsond |
+| 3000 | Grafana | host-networked, needs INPUT access |
+| 22 | SSH | recovery path into the host |
+
+The LAN interface stays on `public` with SSH only, so Grafana never becomes
+LAN-visible. Prometheus stays on `127.0.0.1` and is not covered by the zone.
+
+`221b firewall check` and `make doctor` fail when the zone is missing or the
+ports are closed, so a lost assignment is visible rather than silent. After a
+reboot, run `make doctor` once; if it complains, re-run `sudo 221b firewall
+apply` (the settings are permanent, this is a belt-and-braces check).
+
 ### 9.4 Dashboards
 
 - **Homelab overview** — targets up, watsond, CPU, memory, root disk, network.

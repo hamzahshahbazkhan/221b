@@ -604,3 +604,20 @@ log limits apply when containers are next recreated. The new `/version` and
   provisioned, six rules inactive, contact point loaded.
 - Remaining: the alerts bot needs `/start` before it can deliver, and the
   endpoint-down path should be exercised once by stopping a low-impact stack.
+
+## Grafana unreachable: tailnet firewall zone (2026-11-25)
+
+- Symptom: every stack was reachable from another laptop, Grafana was not,
+  with "no route to host". Grafana's log showed no request at all.
+- Cause: `firewalld` is active and `tailscale0` had no zone, so it fell back to
+  `public`, which allows only `ssh` and `dhcpv6-client`. Unmatched packets are
+  rejected with `admin-prohibited`. Docker-published services escape this
+  because their traffic is DNAT-ed into the container network and bypasses the
+  host INPUT chain; Grafana and Prometheus run on the host network, so they do
+  not.
+- Fix: an explicit tailnet zone with `ssh`, `3000/tcp` (Grafana) and `443/tcp`
+  (Serve). The LAN stays on `public` with SSH only.
+- Added `221b firewall show|check|apply` and four `make doctor` checks, so a
+  missing zone or a closed port fails loudly instead of silently.
+- Verified the command output and dry-run; applying the zone needs root and is
+  the operator's step.

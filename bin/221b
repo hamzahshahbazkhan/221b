@@ -547,6 +547,7 @@ Boot
   install-units          install systemd units and apply the boot mode
   serve                  configure tailscale serve for watsond
   tailscale on|off       start or stop the tailnet interface
+  firewall show|check|apply  tailnet firewall zone (show, verify, apply)
 
 Setup
   setup                  first run: env, directories, venv, network
@@ -611,6 +612,18 @@ EOF
 
 Reads the configuration and starts what is enabled: tailscale, then stacks,
 then the control plane. Run at boot by 221b.service. Safe to run by hand.
+EOF
+      ;;
+    firewall) cat <<'EOF'
+221b firewall show|check|apply
+
+  show    current tailnet zone and allowed ports
+  check   verify the policy; exits non-zero when it is missing
+  apply   create the tailscale zone with ssh, 3000/tcp and 443/tcp
+
+Allows Grafana (host-networked, port 3000) and Tailscale Serve (443) from
+other tailnet devices, while the LAN interface stays on the public zone with
+SSH only. Needs root for apply.
 EOF
       ;;
     tailscale) cat <<'EOF'
@@ -945,8 +958,73 @@ cmd_disk() {
   ( cd "$ROOT" && make disk )
 }
 
-cmd_tailscale() {
-  local action="${1:-}"
+cmd_firewall() {
+  local action="${1:-show}"
+  command -v firewall-cmd >/dev/null 2>&1 || die "firewall-cmd is not installed"
+
+  local active
+  active="$(systemctl is-active firewalld 2>/dev/null || true)"
+
+  case "$action" in
+    show)
+      info "firewalld: ${active:-unknown}"
+      info "zone of tailscale0: $(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || echo none)"
+      if firewall-cmd --zone=tailscale --list-all >/dev/null 2>&1; then
+        info ""
+        firewall-cmd --zone=tailscale --list-all
+      else
+        info ""
+        info "zone 'tailscale' does not exist yet; run: sudo 221b firewall apply"
+      fi
+      ;;
+    check)
+      if [[ "$active" != "active" ]]; then
+        info "firewalld is not active; tailnet zone checks skipped"
+        return 0
+      fi
+      local failures=0 zone
+      zone="$(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || echo none)"
+      if [[ "$zone" == "tailscale" ]]; then
+        info "pass: tailscale0 is in the tailscale zone"
+      else
+        printf 'fail: tailscale0 is in zone %s; run: sudo 221b firewall apply\n' "$zone" >&2
+        failures=$((failures + 1))
+      fi
+      local port
+      for port in 3000/tcp 443/tcp; do
+        if firewall-cmd --zone=tailscale --query-port="$port" >/dev/null 2>&1; then
+          info "pass: $port open on the tailnet"
+        else
+          printf 'fail: %s is not open on the tailnet; run: sudo 221b firewall apply\n' "$port" >&2
+          failures=$((failures + 1))
+        fi
+      done
+      if firewall-cmd --zone=tailscale --query-service=ssh >/dev/null 2>&1; then
+        info "pass: ssh open on the tailnet"
+      else
+        printf 'fail: ssh is not open on the tailnet; run: sudo 221b firewall apply\n' >&2
+        failures=$((failures + 1))
+      fi
+      ((failures == 0)) || return 1
+      ;;
+    apply)
+      # --new-zone fails when the zone already exists; every other command is
+      # idempotent, so the whole block is safe to repeat.
+      as_root firewall-cmd --permanent --new-zone=tailscale 2>/dev/null || true
+      as_root firewall-cmd --permanent --zone=tailscale --add-service=ssh
+      as_root firewall-cmd --permanent --zone=tailscale --add-port=3000/tcp
+      as_root firewall-cmd --permanent --zone=tailscale --add-port=443/tcp
+      as_root firewall-cmd --permanent --zone=tailscale --add-interface=tailscale0
+      as_root firewall-cmd --reload
+      info "tailnet zone applied: ssh, 3000/tcp, 443/tcp on tailscale0"
+      ;;
+    *)
+      die "usage: 221b firewall show|check|apply"
+      ;;
+  esac
+}
+
+cmd_tailscale() {  local action="${1:-}"
   case "$action" in
     on)
       as_root systemctl start tailscaled
@@ -1074,6 +1152,7 @@ main() {
     boot) cmd_boot ;;
     render-monitoring) load_config; validate_config; render_monitoring ;;
     tailscale) cmd_tailscale "$@" ;;
+    firewall) cmd_firewall "$@" ;;
     serve) cmd_serve ;;
     install-units) cmd_install_units ;;
     setup) cmd_setup ;;
