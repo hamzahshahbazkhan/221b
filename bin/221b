@@ -989,17 +989,9 @@ cmd_boot() {
 }
 
 cmd_serve() {
-  load_dotenv
-  local ip="${TAILSCALE_IP:-}"
-  [[ -n "$ip" ]] || die "TAILSCALE_IP is not set in .env"
   as_root tailscale serve --bg --https=443 http://127.0.0.1:8765
-  as_root tailscale serve --bg --https=8443 "http://$ip:3000"
-  as_root tailscale serve --bg --https=10000 "http://$ip:3002"
-  info "serve:"
-  info "  https://<host>.<tailnet>.ts.net/        -> watsond"
-  info "  https://<host>.<tailnet>.ts.net:8443/   -> Grafana"
-  info "  https://<host>.<tailnet>.ts.net:10000/  -> Homepage"
-  info "These HTTPS names work over IPv4 and IPv6; direct ports stay available."
+  info "serve: https://<host>.<tailnet>.ts.net -> 127.0.0.1:8765"
+  info "Grafana and Homepage stay on their own ports, like every other stack."
 }
 
 cmd_install_units() {

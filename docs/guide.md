@@ -773,26 +773,24 @@ the research site).
 
 ### 9.3 Access from another device
 
+Every stack publishes on the Tailscale IPv4 address, monitoring included:
+
 | What | URL |
 |---|---|
-| Grafana | `https://<serve-hostname>:8443` (after `221b serve`) or `http://<tailscale-ip>:3000` |
-| Homepage | `https://<serve-hostname>:10000` (after `221b serve`) or `http://<tailscale-ip>:3002` |
-| watsond API / `watson` CLI | `https://<serve-hostname>` |
+| Grafana | `http://<tailscale-ip>:3000` |
+| Homepage | `http://<tailscale-ip>:3002` |
 | Prometheus | not reachable from other devices — `127.0.0.1` only |
+| watsond / `watson` CLI | `https://<serve-hostname>` |
 
-**Why the IP and not the name.** MagicDNS returns both an IPv4 (`100.x`) and an
-IPv6 (`fd7a:…`) record for the host. Grafana and Homepage bind only the IPv4
-address, and browsers prefer IPv6, so `http://dpr:3000` is refused before it
-reaches Grafana. Either use the explicit IPv4 address, or enable the HTTPS
-entries once:
+Use the IPv4 address, not the MagicDNS name. MagicDNS returns both an IPv4
+(`100.x`) and an IPv6 (`fd7a:…`) record, and the stacks bind only IPv4; a
+browser that prefers IPv6 fails against the name before it ever reaches the
+service. This applies to Nextcloud, Immich, and the rest exactly as it does to
+Grafana, so the address is the consistent way in.
 
-```bash
-sudo 221b serve
-```
-
-That maps three tailnet-only HTTPS endpoints: `/` to watsond, `:8443` to
-Grafana, and `:10000` to Homepage. Tailscale answers on both address families,
-so the names work from any device.
+Tailscale Serve is used only for `watsond`, because the CLI needs a stable HTTPS
+endpoint. Monitoring deliberately has no Serve entries: it needs no TLS of its
+own and no subpaths.
 
 ### 9.4 Dashboards
 
