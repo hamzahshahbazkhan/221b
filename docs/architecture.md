@@ -565,20 +565,24 @@ Assistant API ┘
 
 ### 7.10 Monitoring and alerting
 
-- `node-exporter` with host root mounted read-only and `--path.rootfs=/host`.
-- Prometheus scrapes node-exporter and watsond `/metrics`.
-- Grafana dashboards: host, disk, memory, containers, services, backup age, AI.
-- Uptime Kuma checks user-facing URLs.
-- Alertmanager or a small webhook gateway sends to the alerts bot.
-- Minimum alerts:
-  - disk < 10% free
-  - predicted disk exhaustion within 24h
-  - container restart loop
-  - service down
-  - backup failed or older than 25h
-  - certificate expiry < 14 days (after public edge)
-- Do not expose Grafana, Prometheus, or Kuma publicly.
-- cAdvisor is optional; skip it initially to reduce blast radius.
+- `node-exporter` publishes on `127.0.0.1:9100` only; the host root is mounted
+  read-only with `--path.rootfs=/host`.
+- `blackbox-exporter` on `127.0.0.1:9115` probes the five stack health URLs and
+  the published research site over HTTP.
+- Prometheus scrapes node-exporter, blackbox, itself, and watsond `/metrics`
+  using a dedicated `metrics` token. It runs on the host network because
+  watsond listens only on loopback, and binds `127.0.0.1:9090`.
+- Grafana runs on the host network bound to `${TAILSCALE_IP}:3000`, with admin
+  login only. Two provisioned dashboards: host overview and service uptime.
+- Alert rules live in Grafana, not Prometheus, and deliver to a send-only
+  Telegram bot (`@alert_watson_bot`). No Alertmanager and no Uptime Kuma.
+- Alerts: endpoint down, scrape target down, watsond down, disk below 10% and
+  5%, memory below 512 MB. Thresholds and retention are config keys, not code.
+- Homepage on `${TAILSCALE_IP}:3002` lists services; it holds no credentials
+  and no service widgets.
+- cAdvisor remains optional and deferred; container restart-loop alerting
+  waits for it.
+- Nothing in this stack is public, and Prometheus never leaves loopback.
 
 ### 7.11 Backup and restore
 

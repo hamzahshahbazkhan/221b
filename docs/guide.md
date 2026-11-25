@@ -744,34 +744,96 @@ This host has 8 GB RAM and a 4 GB GPU. Run one large model at a time. Do not run
 
 ---
 
-## 9. Monitoring and alerting 🚧
+## 9. Monitoring and alerting
 
 ### 9.1 Stack
 
-- node-exporter (host root mounted read-only)
-- Prometheus
-- Grafana
-- Uptime Kuma
-- Alertmanager or a small webhook gateway
+| Service | Binding | Purpose |
+|---|---|---|
+| node-exporter | `127.0.0.1:9100` | host CPU, memory, filesystem, network |
+| blackbox-exporter | `127.0.0.1:9115` | HTTP probes for "is it answering" |
+| Prometheus | `127.0.0.1:9090` | scrape + 7-day TSDB |
+| Grafana | `${TAILSCALE_IP}:3000` | dashboards and alert rules |
+| Homepage | `${TAILSCALE_IP}:3002` | static link board |
 
-### 9.2 Minimum alerts
+Prometheus and Grafana run with host networking because they must reach
+`watsond` and each other on loopback; both bind only `127.0.0.1` or the
+Tailscale address. Nothing is public.
 
-| Alert | Condition |
+### 9.2 Start and verify
+
+```bash
+221b up monitoring
+make health                                     # 9/9
+curl -s 127.0.0.1:9090/api/v1/targets | jq '[.data.activeTargets[].health] | unique'
+```
+
+Expected: every target `up`, including the six blackbox probes (five stacks and
+the research site).
+
+### 9.3 Dashboards
+
+- **Homelab overview** — targets up, watsond, CPU, memory, root disk, network.
+- **Service uptime** — `probe_success` per endpoint and response time.
+
+Both are provisioned from `modules/monitoring/grafana/dashboards/` and reload
+every 30 seconds; edit the JSON in Git, not the UI, if you want the change kept.
+
+### 9.4 Alerts
+
+Grafana evaluates six provisioned rules against Prometheus:
+
+| Rule | Condition | For | Severity |
+|---|---|---|---|
+| Endpoint down | `probe_success == 0` | 5 m | critical |
+| Prometheus target down | `up == 0` | 5 m | critical |
+| watsond reports down | `watsond_up == 0` | 3 m | critical |
+| Disk below 10 percent | avail/size < 0.10 | 10 m | warning |
+| Disk below 5 percent | avail/size < 0.05 | 5 m | critical |
+| Memory below 512 MB | MemAvailable < 512Mi | 15 m | warning |
+
+Delivery is the **@alert_watson_bot** Telegram bot. Its token and chat id are in
+`.env`; the rendered contact point lives at
+`/srv/221B-data/monitoring/config/grafana-alerting/`. The bot can only message a
+chat that has started it, so send `/start` to `@alert_watson_bot` once.
+
+```bash
+# configure or rotate
+221b config set ALERTS_REPEAT_HOURS=4
+221b render-monitoring
+docker restart monitoring-grafana-1
+```
+
+Test the path by stopping one low-impact service and waiting:
+
+```bash
+docker stop memos-memos-1
+# ~6 minutes later: "Endpoint down" in Telegram
+docker start memos-memos-1
+```
+
+### 9.5 Retention and resources
+
+| Setting | Value | Where |
+|---|---|---|
+| Retention time | 7 days | `PROM_RETENTION_DAYS` |
+| Retention size | 1 GB | `PROM_RETENTION_SIZE` |
+| Scrape interval | 30 s | `PROM_SCRAPE_SECONDS` |
+| Container limits | 64–384 MB each | `modules/monitoring/docker-compose.yml` |
+
+The host has 8 GB. If memory gets tight, stop Open WebUI first; monitoring is
+capped and will not grow beyond its limits.
+
+### 9.6 Troubleshooting
+
+| Symptom | Check |
 |---|---|
-| Disk low | < 10% free |
-| Disk filling | predicted exhaustion within 24h |
-| Container restart loop | restarts increase quickly |
-| Service down | HTTP check fails twice |
-| Backup failed | timer exit code ≠ 0 |
-| Backup stale | newest snapshot > 25h |
-| Certificate expiry | < 14 days (public edge) |
-
-### 9.3 Access
-
-- All monitoring ports bind to the Tailscale IP.
-- Grafana, Prometheus, and Kuma are never public.
-- Alerts go to a send-only Telegram bot.
-- Test the alert path independently of the control bot.
+| Target `down` for watsond | `curl -H "Authorization: Bearer $WATSON_METRICS_TOKEN" 127.0.0.1:8765/metrics` |
+| Grafana 500 | `docker logs monitoring-grafana-1` |
+| Datasource "No data" | Prometheus reachable at `127.0.0.1:9090`; Grafana runs host-networked |
+| Homepage 500 | its config is copied to `${DATA_ROOT}/monitoring/homepage-config` at `up` |
+| Alerts not arriving | did you `/start` the alerts bot; is `ALERTS_ENABLED=on` |
+| Prometheus permission error | data dir must be owned by `PUID`; containers run as that user |
 
 ---
 

@@ -581,3 +581,26 @@ log limits apply when containers are next recreated. The new `/version` and
 - Remaining: `sudo 221b install-units` and `sudo 221b config apply` to switch
   systemd to the new model; until then the old unit enablement remains and
   `221b status` reports it as drift.
+
+## Monitoring stack (2026-11-25)
+
+- Added `modules/monitoring`: node-exporter, blackbox-exporter, Prometheus,
+  Grafana, Homepage. Uptime Kuma and Alertmanager are deliberately not used.
+- Prometheus and Grafana run on the host network, bound to loopback and to the
+  Tailscale address respectively. Prometheus must reach `watsond` on
+  `127.0.0.1:8765`, which a bridged container cannot do; a bridge-network
+  attempt failed with `connection refused` and was replaced by host networking.
+- Added `WATSON_METRICS_TOKEN` as a `metrics` role token; Prometheus reads it
+  from `/srv/221B-data/monitoring/config/watsond.token` (600, rendered).
+- Alerts are Grafana-managed rules delivered by the `@alert_watson_bot` bot.
+  Six rules: endpoint down, target down, watsond down, disk 10%, disk 5%,
+  memory 512 MB.
+- Homepage runs from a writable copy under `DATA_ROOT` because it writes logs
+  into its config directory.
+- Config gained `PROM_RETENTION_DAYS`, `PROM_RETENTION_SIZE`,
+  `PROM_SCRAPE_SECONDS`, `ALERTS_ENABLED`, `ALERTS_REPEAT_HOURS`; the defaults
+  file was renamed to `deploy/config.conf`.
+- Verified: `make health` 9/9, every Prometheus target up, both dashboards
+  provisioned, six rules inactive, contact point loaded.
+- Remaining: the alerts bot needs `/start` before it can deliver, and the
+  endpoint-down path should be exercised once by stopping a low-impact stack.

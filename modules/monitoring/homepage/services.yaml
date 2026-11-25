@@ -1,0 +1,24 @@
+- Services:
+    - Nextcloud:
+        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:8080
+        description: Files, calendar, contacts
+    - Immich:
+        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:2283
+        description: Photos
+    - Memos:
+        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:5230
+        description: Notes
+    - Kavita:
+        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:5001
+        description: Books and comics
+    - Open WebUI:
+        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:11435
+        description: Local chat
+
+- Control:
+    - Grafana:
+        href: http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000
+        description: Dashboards and alerts
+    - Research site:
+        href: https://researchhamza.vercel.app
+        description: Published notes

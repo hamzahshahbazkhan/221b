@@ -1,0 +1,39 @@
+global:
+  scrape_interval: __SCRAPE_SECONDS__s
+  scrape_timeout: 10s
+
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+
+  - job_name: watsond
+    metrics_path: /metrics
+    authorization:
+      credentials_file: /etc/prometheus/watsond.token
+    static_configs:
+      - targets: ["127.0.0.1:8765"]
+
+  - job_name: blackbox
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://__TAILSCALE_IP__:8080/status.php
+          - http://__TAILSCALE_IP__:2283/api/server/ping
+          - http://__TAILSCALE_IP__:5230/
+          - http://__TAILSCALE_IP__:5001/api/health
+          - http://__TAILSCALE_IP__:11435/
+          - https://researchhamza.vercel.app/
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115

@@ -1,0 +1,13 @@
+title: 221B
+theme: dark
+color: slate
+headerStyle: clean
+statusStyle: dot
+hideVersion: true
+layout:
+  Services:
+    style: row
+    columns: 3
+  Control:
+    style: row
+    columns: 3

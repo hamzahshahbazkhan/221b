@@ -24,7 +24,8 @@ for directory in \
   immich/library immich/postgres \
   memos kavita ollama openwebui \
   watsond homepage apps ai/qdrant ai/assistant \
-  monitoring/prometheus monitoring/grafana; do
+  monitoring/prometheus monitoring/grafana monitoring/homepage-config \
+  monitoring/config monitoring/config/grafana-alerting; do
   mkdir -p "$DATA_ROOT/$directory"
 done
 chmod 700 "$DATA_ROOT/watsond"
@@ -44,6 +45,8 @@ fi
   -r control/watsonbot/requirements.txt
 
 .venv/bin/python scripts/manifest.py validate
+
+"$ROOT/bin/221b" render-monitoring || printf 'Could not render monitoring config; run: 221b render-monitoring\n'
 
 if grep -q '^TAILSCALE_IP=100\.x\.y\.z$' .env; then
   printf '\nEdit .env and replace the placeholder TAILSCALE_IP and passwords.\n'

@@ -97,6 +97,7 @@ The full design — trust boundaries, ports, data paths, token scopes, failure m
 | Memos                | Tailscale                   | Quick notes                 |
 | Kavita               | Tailscale                   | Books and comics            |
 | Ollama + Open WebUI  | Tailscale                   | Local LLM and chat UI       |
+| Monitoring           | localhost / Tailscale       | Prometheus, Grafana, Homepage, blackbox |
 | watsond + watson CLI | localhost / Tailscale Serve | Allowlisted service control |
 | watsonbot            | Telegram                    | Private control bot         |
 | 221b.service         | systemd                     | Boot orchestration          |

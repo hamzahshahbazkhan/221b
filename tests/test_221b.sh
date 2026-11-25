@@ -73,6 +73,22 @@ CFG[RESTART_POLICY]="sometimes"
 if (validate_config) >/dev/null 2>&1; then fail "invalid restart policy rejected"; else pass "invalid restart policy rejected"; fi
 
 load_config
+CFG[PROM_RETENTION_SIZE]="lots"
+if (validate_config) >/dev/null 2>&1; then fail "invalid retention size rejected"; else pass "invalid retention size rejected"; fi
+
+load_config
+CFG[PROM_SCRAPE_SECONDS]="0"
+if (validate_config) >/dev/null 2>&1; then fail "zero scrape interval rejected"; else pass "zero scrape interval rejected"; fi
+
+load_config
+CFG[ALERTS_ENABLED]="maybe"
+if (validate_config) >/dev/null 2>&1; then fail "invalid alerts flag rejected"; else pass "invalid alerts flag rejected"; fi
+
+load_config
+CFG[PROM_RETENTION_DAYS]="0"
+if (validate_config) >/dev/null 2>&1; then fail "zero retention rejected"; else pass "zero retention rejected"; fi
+
+load_config
 if (validate_config) >/dev/null 2>&1; then pass "shipped config validates"; else fail "shipped config validates"; fi
 
 # ── stack groups ──────────────────────────────────────────────────────────────
@@ -83,8 +99,8 @@ all_stacks="$(stacks_in_group all)"
 expect_contains "$core_stacks" "nextcloud" "core group has nextcloud"
 expect_contains "$core_stacks" "immich" "core group has immich"
 if [[ "$core_stacks" == *"kavita"* ]]; then fail "core group excludes modules"; else pass "core group excludes modules"; fi
-[[ "$(printf '%s\n' "$all_stacks" | wc -l | tr -d ' ')" == "5" ]] \
-  && pass "all group has five stacks" || fail "all group has five stacks"
+[[ "$(printf '%s\n' "$all_stacks" | wc -l | tr -d ' ')" == "6" ]] \
+  && pass "all group has six stacks" || fail "all group has five stacks"
 
 # ── dry run ───────────────────────────────────────────────────────────────────
 

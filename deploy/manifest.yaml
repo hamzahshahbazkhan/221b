@@ -67,4 +67,18 @@ stacks:
     backup: true
     public: false
 
+  monitoring:
+    kind: compose
+    path: modules/monitoring/docker-compose.yml
+    ports: [9090, 3000, 3002]
+    health:
+      - http://127.0.0.1:9090/-/healthy
+      - http://${TAILSCALE_IP}:3000/api/health
+      - http://${TAILSCALE_IP}:3002/
+    data:
+      - ${DATA_ROOT}/monitoring/prometheus
+      - ${DATA_ROOT}/monitoring/grafana
+    backup: true
+    public: false
+
 apps: {}

@@ -79,7 +79,7 @@ read_conf_file() {
 load_config() {
   CFG=()
   CFG_SOURCE=()
-  read_conf_file "$ROOT/deploy/autostart.conf"
+  read_conf_file "$ROOT/deploy/config.conf"
   read_conf_file "/etc/221b/config.conf"
   read_conf_file "${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
 
@@ -155,6 +155,28 @@ validate_config() {
     *) printf 'RESTART_POLICY is not a Docker policy: %s\n' "$(cfg RESTART_POLICY)" >&2; errors=$((errors + 1)) ;;
   esac
 
+  onoff ALERTS_ENABLED
+  number PROM_RETENTION_DAYS
+  number PROM_SCRAPE_SECONDS
+  number ALERTS_REPEAT_HOURS
+
+  [[ "$(cfg PROM_RETENTION_DAYS)" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'PROM_RETENTION_DAYS must be a positive integer\n' >&2
+    errors=$((errors + 1))
+  }
+  [[ "$(cfg PROM_RETENTION_SIZE)" =~ ^[0-9]+(MB|GB)$ ]] || {
+    printf 'PROM_RETENTION_SIZE must look like 512MB or 1GB\n' >&2
+    errors=$((errors + 1))
+  }
+  [[ "$(cfg PROM_SCRAPE_SECONDS)" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'PROM_SCRAPE_SECONDS must be a positive integer\n' >&2
+    errors=$((errors + 1))
+  }
+  [[ "$(cfg ALERTS_REPEAT_HOURS)" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'ALERTS_REPEAT_HOURS must be a positive integer\n' >&2
+    errors=$((errors + 1))
+  }
+
   number TAILSCALE_WAIT_SECONDS
   number HEALTH_RETRIES
   number COMPOSE_TIMEOUT_SECONDS
@@ -198,8 +220,265 @@ compose() {
   path="$(stack_path "$stack")" || die "unknown stack: $stack"
   (
     export RESTART_POLICY="$(cfg RESTART_POLICY)"
+    export PROM_RETENTION_DAYS="$(cfg PROM_RETENTION_DAYS)"
+    export PROM_RETENTION_SIZE="$(cfg PROM_RETENTION_SIZE)"
+    export PROM_SCRAPE_SECONDS="$(cfg PROM_SCRAPE_SECONDS)"
+    export ALERTS_ENABLED="$(cfg ALERTS_ENABLED)"
+    export ALERTS_REPEAT_HOURS="$(cfg ALERTS_REPEAT_HOURS)"
     run docker compose --env-file "$ROOT/.env" -f "$ROOT/$path/docker-compose.yml" "$@"
   )
+}
+
+load_dotenv() {
+  [[ -f "$ROOT/.env" ]] || return 0
+  set -a
+  # shellcheck disable=SC1091
+  . "$ROOT/.env"
+  set +a
+}
+
+render_monitoring() {
+  if ((DRY_RUN)); then
+    info "+ render monitoring configuration"
+    return 0
+  fi
+  local data alerts
+  data="${DATA_ROOT:-/srv/221B-data}/monitoring"
+  alerts="$data/config/grafana-alerting"
+  mkdir -p "$alerts"
+  load_dotenv
+
+  # Homepage writes logs into its config directory, so run it from a writable
+  # copy under DATA_ROOT rather than the repository.
+  mkdir -p "$data/homepage-config"
+  cp "$ROOT"/modules/monitoring/homepage/*.yaml "$data/homepage-config/"
+
+  if [[ -f "$ROOT/modules/monitoring/prometheus/prometheus.yml.tmpl" ]]; then
+    sed -e "s|__TAILSCALE_IP__|${TAILSCALE_IP:-}|g" \
+      -e "s|__SCRAPE_SECONDS__|$(cfg PROM_SCRAPE_SECONDS)|g" \
+      "$ROOT/modules/monitoring/prometheus/prometheus.yml.tmpl" \
+      >"$data/config/prometheus.yml"
+  fi
+
+  # Always create the file: Docker turns a missing bind-mount source into a
+  # directory, which would break Prometheus startup.
+  printf '%s' "${WATSON_METRICS_TOKEN:-}" >"$data/config/watsond.token"
+  chmod 600 "$data/config/watsond.token"
+
+  if ! is_on ALERTS_ENABLED; then
+    rm -f "$alerts"/*.yml
+    return 0
+  fi
+
+  local chat="${TELEGRAM_ALERT_CHAT_ID:-}"
+  if [[ -z "$chat" ]]; then
+    chat="${TELEGRAM_ALLOWED_USER_IDS%%,*}"
+    chat="${chat// /}"
+  fi
+
+  cat >"$alerts/contact-points.yml" <<YAML
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: telegram
+    receivers:
+      - uid: telegram-alerts
+        type: telegram
+        settings:
+          bottoken: ${TELEGRAM_ALERTS_BOT_TOKEN:-}
+          chatid: "${chat}"
+        disableResolveMessage: false
+YAML
+
+  cat >"$alerts/policies.yml" <<YAML
+apiVersion: 1
+policies:
+  - orgId: 1
+    receiver: telegram
+    group_by:
+      - alertname
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: $(cfg ALERTS_REPEAT_HOURS)h
+YAML
+
+  cat >"$alerts/rules.yml" <<'YAML'
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: homelab
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: endpoint-down
+        title: Endpoint down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: probe_success
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [0], type: lt}
+              expression: A
+              refId: C
+              type: threshold
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }} is not answering"
+        noDataState: NoData
+        execErrState: Error
+        isPaused: false
+      - uid: target-down
+        title: Prometheus target down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: up
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [0], type: lt}
+              expression: A
+              refId: C
+              type: threshold
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "scrape target {{ $labels.job }} is down"
+        noDataState: NoData
+        execErrState: Error
+        isPaused: false
+      - uid: disk-low
+        title: Disk below 10 percent
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.10
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [0], type: gt}
+              expression: A
+              refId: C
+              type: threshold
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "root filesystem below 10 percent free"
+        noDataState: NoData
+        execErrState: Error
+        isPaused: false
+      - uid: disk-critical
+        title: Disk below 5 percent
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.05
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [0], type: gt}
+              expression: A
+              refId: C
+              type: threshold
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "root filesystem below 5 percent free"
+        noDataState: NoData
+        execErrState: Error
+        isPaused: false
+      - uid: memory-low
+        title: Memory available below 512 MB
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: node_memory_MemAvailable_bytes < 512 * 1024 * 1024
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [0], type: gt}
+              expression: A
+              refId: C
+              type: threshold
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "less than 512 MB of memory available"
+        noDataState: NoData
+        execErrState: Error
+        isPaused: false
+      - uid: watsond-down
+        title: watsond reports down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              editorMode: code
+              expr: watsond_up
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: {params: [0], type: lt}
+              expression: A
+              refId: C
+              type: threshold
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "watsond is reporting itself down"
+        noDataState: NoData
+        execErrState: Error
+        isPaused: false
+YAML
 }
 
 tailscale_address() {
@@ -323,7 +602,7 @@ EOF
   config set K=V    write one value to ~/.config/221b/config.conf
   config apply      reconcile systemd with BOOT_MODE and the autostart flags
 
-Precedence: deploy/autostart.conf → /etc/221b/config.conf →
+Precedence: deploy/config.conf → /etc/221b/config.conf →
 ~/.config/221b/config.conf → HOMELAB_<KEY> environment variables.
 EOF
       ;;
@@ -526,6 +805,8 @@ cmd_up() {
   fi
 
   run docker network inspect 221b-net >/dev/null 2>&1 || run docker network create 221b-net
+
+  render_monitoring
 
   local stacks
   if [[ "$group" == "all" || "$group" == "core" ]]; then
@@ -757,7 +1038,7 @@ cmd_setup() {
   fi
   mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/221b"
   if [[ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf" ]]; then
-    cp "$ROOT/deploy/autostart.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
+    cp "$ROOT/deploy/config.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
     info "created ${XDG_CONFIG_HOME:-$HOME/.config}/221b/config.conf"
   fi
   info "next: edit $ROOT/.env, then: 221b doctor && 221b up"
@@ -790,6 +1071,7 @@ main() {
     disk) cmd_disk ;;
     config) cmd_config "$@" ;;
     boot) cmd_boot ;;
+    render-monitoring) load_config; validate_config; render_monitoring ;;
     tailscale) cmd_tailscale "$@" ;;
     serve) cmd_serve ;;
     install-units) cmd_install_units ;;

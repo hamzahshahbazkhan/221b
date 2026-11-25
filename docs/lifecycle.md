@@ -28,7 +28,7 @@ claiming jobs from `watsond`.
 Effective configuration is layered, later layers winning:
 
 ```text
-deploy/autostart.conf          repository defaults, committed
+deploy/config.conf          repository defaults, committed
 /etc/221b/config.conf          optional, machine-wide
 ~/.config/221b/config.conf     your machine's settings
 HOMELAB_<KEY>                  environment override for one run

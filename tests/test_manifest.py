@@ -10,7 +10,7 @@ class ManifestTests(unittest.TestCase):
         stacks = manifest.stack_entries()
         self.assertEqual(
             list(stacks),
-            ["nextcloud", "immich", "memos", "kavita", "local_ai"],
+            ["nextcloud", "immich", "memos", "kavita", "local_ai", "monitoring"],
         )
 
     def test_every_stack_points_at_an_existing_compose_file(self):

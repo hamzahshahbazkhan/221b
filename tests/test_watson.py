@@ -30,13 +30,13 @@ class WatsonTests(unittest.TestCase):
     def test_version_reports_manifest_count(self):
         self.assertEqual(
             version(),
-            {"service": "watsond", "version": "0.2.0", "manifest_stacks": 5},
+            {"service": "watsond", "version": "0.2.0", "manifest_stacks": 6},
         )
 
     def test_metrics_are_prometheus_compatible(self):
         body = metrics("cli").body.decode()
         self.assertIn("watsond_up 1", body)
-        self.assertIn("watsond_manifest_stacks 5", body)
+        self.assertIn("watsond_manifest_stacks 6", body)
         self.assertIn('watsond_info{version="0.2.0"} 1', body)
 
     def test_authentication_accepts_only_configured_token(self):

@@ -22,6 +22,7 @@ TOKENS = (
     ("telegram", "WATSON_TELEGRAM_TOKEN"),
     ("research", "WATSON_RESEARCH_TOKEN"),
     ("worker", "WATSON_WORKER_TOKEN"),
+    ("metrics", "WATSON_METRICS_TOKEN"),
 )
 CLIENT_ROLES = ("cli", "telegram", "research")
 JOB_ROLES = ("research", "build")
