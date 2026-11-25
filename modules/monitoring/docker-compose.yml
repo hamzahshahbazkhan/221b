@@ -10,13 +10,15 @@ services:
   node-exporter:
     image: prom/node-exporter:v1.8.2
     restart: ${RESTART_POLICY:-no}
+    # Host networking is required: /proc/net is per network namespace, so a
+    # bridged exporter only sees its own eth0, not the host's interfaces.
+    network_mode: host
     command:
       - --path.procfs=/host/proc
       - --path.sysfs=/host/sys
       - --path.rootfs=/host/root
+      - --web.listen-address=127.0.0.1:9100
       - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
-    ports:
-      - "127.0.0.1:9100:9100"
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -26,8 +28,6 @@ services:
       resources:
         limits:
           memory: 64M
-    networks:
-      - 221b-net
 
   blackbox-exporter:
     image: prom/blackbox-exporter:v0.25.0
