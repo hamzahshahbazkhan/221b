@@ -680,3 +680,13 @@ log limits apply when containers are next recreated. The new `/version` and
 - Kept two non-visual fixes from that change: Homepage runs as `PUID:PGID`
   instead of root, and the render step copies every file from the configuration
   directory rather than only `*.yaml`.
+
+## Homepage: blacker surfaces and social links (2026-11-25)
+
+- Switched the palette from zinc to neutral and added a minimal `custom.css`
+  that sets the page and card surfaces to pure black. No gradients, no hover
+  effects, no layout changes.
+- Added an "Elsewhere" group: GitHub (hamzahshahbazkhan) and X
+  (x.com/straytjacket).
+- Note: Homepage serves the stylesheet at `/api/config/custom.css`, not
+  `/custom.css`; the page links the former.

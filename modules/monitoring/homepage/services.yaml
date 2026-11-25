@@ -61,3 +61,13 @@
         href: https://t.me/alert_watson_bot
         description: Monitoring alerts
         icon: telegram.png
+
+- Elsewhere:
+    - GitHub:
+        href: https://github.com/hamzahshahbazkhan
+        description: Code and repositories
+        icon: github.png
+    - X:
+        href: https://x.com/straytjacket
+        description: straytjacket
+        icon: x.png

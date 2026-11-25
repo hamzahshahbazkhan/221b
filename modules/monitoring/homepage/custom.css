@@ -1,0 +1,8 @@
+/* Blacker surfaces. Layout and spacing stay untouched. */
+body {
+  background-color: #000000;
+}
+
+.dark .dark\:bg-theme-800 {
+  background-color: #000000 !important;
+}
