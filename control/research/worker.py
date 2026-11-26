@@ -7,8 +7,10 @@ happens here, after validation.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,8 +24,13 @@ from . import render, validate
 
 WATSOND_URL = os.environ.get("WATSOND_URL", "http://127.0.0.1:8765").rstrip("/")
 TOKEN = os.environ.get("WATSON_WORKER_TOKEN", "")
-REPO = Path(
+BASE_REPO = Path(
     os.environ.get("RESEARCH_REPO", str(Path.home() / "Projects" / "research"))
+).expanduser()
+REPO = BASE_REPO
+DATA_ROOT = Path(os.environ.get("DATA_ROOT", "/srv/221B-data"))
+WORKTREE_ROOT = Path(
+    os.environ.get("RESEARCH_WORKTREE_ROOT", str(DATA_ROOT / "research" / "worktrees"))
 ).expanduser()
 MODEL = os.environ.get("RESEARCH_MODEL", "opencode-go/deepseek-v4.1-flash")
 TIMEOUT = int(os.environ.get("RESEARCH_TIMEOUT_SECONDS", "1200"))
@@ -40,6 +47,41 @@ WORD_TARGETS = {
 
 def log(message: str) -> None:
     print(f"[research] {message}", flush=True)
+
+
+def acquire_worker_lock(path: Path | None = None):
+    """Prevent a manual worker and its systemd instance from racing."""
+
+    lock_path = path or (DATA_ROOT / "research" / "worker.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a", encoding="utf-8")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+def agent_environment(repo: Path) -> dict[str, str]:
+    """Pass OpenCode only runtime paths, never Watson or deployment credentials."""
+
+    allowed = {
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TERM",
+        "NO_COLOR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+    }
+    environment = {key: os.environ[key] for key in allowed if os.environ.get(key)}
+    environment["PATH"] = environment.get("PATH", "/usr/bin:/bin")
+    environment["PWD"] = str(repo)
+    return environment
 
 
 def api(path: str, method: str = "GET", payload: dict | None = None) -> dict | None:
@@ -72,23 +114,50 @@ def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     )
 
 
-def has_remote() -> bool:
-    return git("remote", "get-url", "origin", check=False).returncode == 0
+def git_at(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=check,
+    )
 
 
-def workspace_is_clean() -> bool:
-    return not git("status", "--porcelain").stdout.strip()
+def has_remote(repo: Path | None = None) -> bool:
+    return git_at(repo or REPO, "remote", "get-url", "origin", check=False).returncode == 0
 
 
-def prepare() -> list[str]:
-    if not (REPO / ".git").is_dir():
-        return [f"research repo not found at {REPO}"]
-    if not workspace_is_clean():
+def workspace_is_clean(repo: Path | None = None) -> bool:
+    return not git_at(repo or REPO, "status", "--porcelain", "-uall").stdout.strip()
+
+
+def prepare(job_id: str) -> list[str]:
+    """Refresh the base checkout and create an isolated worktree for a job."""
+
+    global REPO
+    REPO = BASE_REPO
+    if not re.fullmatch(r"[a-f0-9]{8}", job_id):
+        return ["invalid job id"]
+    if not (BASE_REPO / ".git").exists():
+        return [f"research repo not found at {BASE_REPO}"]
+    if not workspace_is_clean(BASE_REPO):
         return ["workspace has uncommitted changes; refusing to run"]
-    if has_remote():
-        pulled = git("pull", "--ff-only", check=False)
-        if pulled.returncode != 0:
-            return [f"git pull failed: {pulled.stderr.strip()[:200]}"]
+    if not has_remote(BASE_REPO):
+        return ["research repo has no origin remote; refusing to publish locally only"]
+    pulled = git_at(BASE_REPO, "pull", "--ff-only", check=False)
+    if pulled.returncode != 0:
+        return [f"git pull failed: {pulled.stderr.strip()[:200]}"]
+
+    WORKTREE_ROOT.mkdir(parents=True, exist_ok=True)
+    worktree = WORKTREE_ROOT / job_id
+    if worktree.exists():
+        return [f"job worktree already exists: {worktree}; inspect it before retrying"]
+    created = git_at(BASE_REPO, "worktree", "add", "--detach", str(worktree), "HEAD", check=False)
+    if created.returncode != 0:
+        return [f"could not create isolated worktree: {created.stderr.strip()[:200]}"]
+    REPO = worktree
     return []
 
 
@@ -129,7 +198,7 @@ def run_agent(prompt: str, job_id: str = "job", timeout: int | None = None) -> t
     log_dir = Path(
         os.environ.get(
             "RESEARCH_LOG_DIR",
-            str(Path(os.environ.get("DATA_ROOT", "/srv/221B-data")) / "research"),
+            str(Path(os.environ.get("DATA_ROOT", "/srv/221B-data")) / "research" / "logs"),
         )
     )
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -150,7 +219,7 @@ def run_agent(prompt: str, job_id: str = "job", timeout: int | None = None) -> t
             completed = subprocess.run(
                 command,
                 cwd=REPO,
-                env={**os.environ, "PWD": str(REPO)},
+                env=agent_environment(REPO),
                 stdout=handle,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -193,6 +262,9 @@ def collect_article(category: str) -> tuple[Path | None, list[str]]:
 
     expected_root = Path("content") / category
     paths = changed_paths()
+    symlinks = [path for path in paths if (REPO / path).is_symlink()]
+    if symlinks:
+        return None, [f"agent created a symlink: {', '.join(map(str, symlinks))}"]
     outside = [p for p in paths if not str(p).startswith(str(expected_root) + os.sep)]
     if outside:
         return None, [f"agent wrote outside {expected_root}: {', '.join(map(str, outside))}"]
@@ -205,44 +277,69 @@ def collect_article(category: str) -> tuple[Path | None, list[str]]:
     return REPO / html[0], []
 
 
-def cleanup(job_id: str = "") -> None:
-    """Drop the draft, keeping a copy outside the repo for inspection."""
+def remove_job_worktree(job_id: str, *, preserve_draft: bool) -> None:
+    """Remove only this job's worktree; optionally archive its content first."""
 
-    if job_id:
-        target = (
-            Path(os.environ.get("DATA_ROOT", "/srv/221B-data"))
-            / "research"
-            / job_id
-            / "content"
-        )
+    global REPO
+    if not re.fullmatch(r"[a-f0-9]{8}", job_id):
+        REPO = BASE_REPO
+        return
+    worktree_path = WORKTREE_ROOT / job_id
+    if worktree_path.is_symlink():
+        raise RuntimeError(f"refusing to remove symlink worktree path for job {job_id}")
+    expected = worktree_path.resolve()
+    if expected.parent != WORKTREE_ROOT.resolve():
+        raise RuntimeError(f"refusing worktree path outside configured root for job {job_id}")
+    current = REPO.resolve()
+    if current != expected or current == BASE_REPO.resolve():
+        REPO = BASE_REPO
+        return
+
+    if preserve_draft:
+        target = DATA_ROOT / "research" / job_id / "content"
         for path in changed_paths():
-            source = REPO / path
-            if not source.is_file():
+            if not path.parts or path.parts[0] != "content":
                 continue
-            relative = Path(path)
-            if relative.parts and relative.parts[0] == "content":
-                relative = Path(*relative.parts[1:])
+            source = REPO / path
+            if source.is_symlink() or not source.is_file():
+                continue
+            relative = Path(*path.parts[1:])
             destination = target / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
-    git("checkout", "--", ".", check=False)
-    git("clean", "-fd", "content", check=False)
+
+    removed = git_at(BASE_REPO, "worktree", "remove", "--force", str(expected), check=False)
+    if removed.returncode != 0:
+        raise RuntimeError(f"could not remove job worktree {job_id}: {removed.stderr.strip()[:200]}")
+    REPO = BASE_REPO
 
 
 def publish(article: Path, job: dict) -> tuple[bool, str, str]:
     """Render indexes, commit, and push. Returns (ok, detail, url)."""
 
-    render.build_indexes(REPO)
+    index_paths = render.build_indexes(REPO)
     title = str(json.loads(article.with_suffix(".json").read_text())["title"])
     subject = f"research({job['category']}): {title}"
-    git("add", "-A")
-    committed = git("commit", "-m", subject, check=False)
+    article_rel = article.relative_to(REPO)
+    metadata_rel = article.with_suffix(".json").relative_to(REPO)
+    generated = [path.relative_to(REPO) for path in index_paths]
+    git("add", "--", str(article_rel), str(metadata_rel), *(str(path) for path in generated))
+    committed = git(
+        "-c",
+        "user.name=221B Research Worker",
+        "-c",
+        "user.email=research-worker@221b.invalid",
+        "commit",
+        "-m",
+        subject,
+        check=False,
+    )
     if committed.returncode != 0:
         return False, f"git commit failed: {committed.stderr.strip()[:200]}", ""
     short = git("rev-parse", "--short", "HEAD").stdout.strip()
-    if not has_remote():
-        return True, f"committed {short} locally; no git remote configured yet", ""
-    pushed = git("push", check=False)
+    if not has_remote(REPO):
+        return False, f"committed {short} in isolated worktree; no origin remote configured", ""
+    pushed = git("push", "origin", "HEAD:main", check=False)
     if pushed.returncode != 0:
         return False, f"committed {short} but push failed: {pushed.stderr.strip()[:200]}", ""
     url = ""
@@ -256,7 +353,7 @@ def process(job: dict) -> None:
     log(f"{job_id}: {job['kind']} {job['category']} — {job['prompt'][:60]}")
     api(f"/jobs/{job_id}/progress", "POST", {"detail": "preparing the workspace"})
 
-    problems = prepare()
+    problems = prepare(job_id)
     if problems:
         api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": "; ".join(problems)})
         log(f"{job_id}: failed — {problems[0]}")
@@ -272,7 +369,7 @@ def process(job: dict) -> None:
 
     article, problems = collect_article(job["category"])
     if problems or article is None:
-        cleanup(job_id)
+        remove_job_worktree(job_id, preserve_draft=True)
         detail = "; ".join(problems)
         if note:
             detail = f"{detail} | agent: {note}"
@@ -291,7 +388,7 @@ def process(job: dict) -> None:
         log(f"{job_id}: retrying — {problems[0]}")
         ok, note = run_agent_with_retry(build_prompt(job, problems), job_id, LEVEL_TIMEOUTS.get(job["kind"], TIMEOUT))
         if not ok:
-            cleanup(job_id)
+            remove_job_worktree(job_id, preserve_draft=True)
             api(f"/jobs/{job_id}/result", "POST", {"status": "failed", "detail": note})
             log(f"{job_id}: revision failed — {note}")
             return
@@ -300,7 +397,7 @@ def process(job: dict) -> None:
             validate.validate_article(REPO, article, job["kind"]) if article else []
         )
     if problems:
-        cleanup(job_id)
+        remove_job_worktree(job_id, preserve_draft=True)
         api(
             f"/jobs/{job_id}/result",
             "POST",
@@ -314,6 +411,10 @@ def process(job: dict) -> None:
     status = "done" if ok else "failed"
     api(f"/jobs/{job_id}/result", "POST", {"status": status, "detail": detail, "url": url})
     log(f"{job_id}: {status} — {detail}")
+    if ok:
+        remove_job_worktree(job_id, preserve_draft=False)
+    else:
+        log(f"{job_id}: preserving worktree for inspection at {REPO}")
 
 
 def main() -> int:
@@ -322,6 +423,10 @@ def main() -> int:
         return 1
     if not (REPO / "AGENTS.md").is_file():
         log(f"{REPO} does not look like the research repo")
+        return 1
+    lock_handle = acquire_worker_lock()
+    if lock_handle is None:
+        log("another research worker holds the lock; refusing a second instance")
         return 1
     api("/jobs/stale/requeue", "POST")
     log(f"watching jobs; repo={REPO} model={MODEL}")
@@ -338,7 +443,10 @@ def main() -> int:
         try:
             process(job)
         except Exception as exc:  # a bad job must not kill the worker
-            cleanup(str(job.get("id", "")))
+            try:
+                remove_job_worktree(str(job.get("id", "")), preserve_draft=True)
+            except Exception as cleanup_error:
+                log(f"{job.get('id')}: cleanup failed — {cleanup_error}")
             log(f"{job.get('id')}: crashed — {type(exc).__name__}: {exc}")
             try:
                 api(

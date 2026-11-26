@@ -1,7 +1,7 @@
 # 221B Homelab — Architecture
 
 **Status:** living design document — current implementation plus target design  
-**Last updated:** 2026-10-27  
+**Last updated:** 2026-11-26
 **Audience:** future me, collaborators, and reviewers  
 **Related:** [README](../README.md) · [Build & Operations Guide](guide.md) · [Build Log](221B-build-log.md)
 
@@ -732,9 +732,11 @@ This is why the backup gate exists.
 | Grafana service-account token | Alerts bot | Read active Grafana alerts only |
 | Build/app tokens | Future | Not issued until those components exist |
 
-- Tokens are random and distinct. Current host secrets are in `.env` mode 600;
-  per-service environment files and OS-user isolation are a planned hardening
-  step, not current state.
+- Tokens are random and distinct. The repository now contains a renderer for
+  separate mode-600 bot/worker environment files; its units use transient bot
+  identities and `watsonagent` for the worker. This migration still needs root
+  installation and live verification. The trusted `watsond` daemon remains on
+  `dpr` with Docker access and the repository `.env` because it runs Compose.
 - Never reuse the Immich DB password as an API token.
 - Remove migration fallbacks after all clients move; the old shared token is
   rejected by current code.

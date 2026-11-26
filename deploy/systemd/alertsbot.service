@@ -1,18 +1,23 @@
 [Unit]
 Description=221B Grafana alert Telegram bot
 Wants=network-online.target
-After=network-online.target docker.service
+After=network-online.target
 
 [Service]
 Type=simple
-User=dpr
-Group=users
+DynamicUser=yes
+UMask=0077
 WorkingDirectory=/srv/221B
-EnvironmentFile=/srv/221B/.env
+EnvironmentFile=/etc/221b/alertsbot.env
 ExecStart=/srv/221B/.venv/bin/python -m control.alertsbot.bot
 Restart=always
 RestartSec=10s
 TimeoutStopSec=15s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6
 
 [Install]
 WantedBy=multi-user.target

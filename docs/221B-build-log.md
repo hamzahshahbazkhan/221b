@@ -723,3 +723,52 @@ log limits apply when containers are next recreated. The new `/version` and
 - Verified: `make test` 102 tests pass, Compose validation passes, `make doctor`
   41 passed/0 failed/0 warnings. Live service restart/endpoint check remains to
   be recorded after deployment.
+
+## Research worker Git isolation (2026-11-26)
+
+- Worker now refreshes its dedicated clone at
+  `${DATA_ROOT}/research/repo` and creates a detached per-job Git worktree
+  under `${DATA_ROOT}/research/worktrees/<job-id>`.
+- A process lock prevents simultaneous systemd/manual worker instances.
+- Agent output and regenerated indexes are staged explicitly; unrelated files
+  are not included in a commit. Failed drafts are copied to a per-job archive;
+  failed pushes retain the worktree for inspection.
+- Commit identity is set by the worker command, not inherited from the
+  interactive user's global Git config. Symlinked agent output is rejected.
+- OpenCode receives only runtime path variables; Watson tokens and Git/SSH
+  credentials are not inherited by the agent subprocess.
+- Tests use a temporary local bare remote to prove isolation, push contents,
+  dirty-base refusal, safe job-id paths, draft preservation, and single-worker
+  locking, symlink rejection, and credential filtering.
+
+## Service identity isolation (SEC-002, 2026-11-26)
+
+- Bot units use distinct systemd `DynamicUser` identities and individual
+  `/etc/221b/*.env` files; the research worker unit uses the existing
+  unprivileged `watsonagent` account. None of those four identities receives
+  Docker access.
+- Added `scripts/split-service-env.py` to generate exact per-service allowlists
+  from a mode-600 `.env`, without evaluating shell syntax or printing values.
+  It writes root-only mode-600 files and points the worker at its own clone
+  under `/srv/221B-data/research/repo`.
+- Removed the alerts bot's Basic-auth fallback. It now requires the
+  Viewer-scoped Grafana service-account token; the admin password is excluded
+  from its service environment.
+- Added a tracked deny-first OpenCode research profile and a canonical guide
+  procedure for worker auth, GitHub host-key verification, a repository-only
+  write deploy key, installation, rollback, and verification.
+- `watsond` intentionally remains the trusted `dpr`/Docker-capable service and
+  continues to read `.env` for Compose. It is not assigned to an unprivileged
+  bot identity.
+- Repository changes and tests are ready, but this environment has no
+  passwordless sudo. The root-owned env files, worker identity setup, SSH key,
+  systemd installation, and live process-identity checks have **not** been
+  applied. Complete the guide's migration before calling SEC-002 deployed.
+- Verified repository state: `make test` 114 tests pass, `make validate` passes,
+  `make doctor` 41 passed/0 failed/0 warnings, `make health` 9/9, and
+  `systemd-analyze verify` accepts the four updated units.
+- Live check before handoff: the installed Watson/research bot units still report
+  `User=dpr`, `DynamicUser=no`; `sudo -n` requires a password. No live unit or
+  credential was changed in this session.
+- Previously exposed credentials still need rotation from the operator's
+  password manager; no replacement value was requested, generated, or shared.

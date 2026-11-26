@@ -6,14 +6,19 @@ Requires=watsond.service
 
 [Service]
 Type=simple
-User=dpr
-Group=users
+DynamicUser=yes
+UMask=0077
 WorkingDirectory=/srv/221B
-EnvironmentFile=/srv/221B/.env
+EnvironmentFile=/etc/221b/researchbot.env
 ExecStart=/srv/221B/.venv/bin/python -m control.researchbot.bot
 Restart=always
 RestartSec=10s
 TimeoutStopSec=15s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6
 
 [Install]
 WantedBy=multi-user.target

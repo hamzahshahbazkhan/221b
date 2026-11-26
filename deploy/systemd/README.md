@@ -1,15 +1,23 @@
 # systemd services
 
-The repository owns three units:
+The repository owns these units:
 
 - `221b.service` starts every stack in `deploy/manifest.yaml` at boot.
 - `watsond.service` runs the authenticated FastAPI control daemon on
   `127.0.0.1:8765`.
 - `watsonbot.service` runs the single Telegram bot and depends on `watsond`.
+- `researchbot.service` and `alertsbot.service` run their distinct Telegram bots.
+- `research-worker.service` processes research jobs.
 
-The Watson units run as the existing `dpr` account because that account owns
-the repository, `.env`, and the SQLite directory, and has Docker access through
-the host's Docker group.
+`watsond.service` remains on the trusted `dpr` account because it invokes Docker
+Compose and reads the root-equivalent repository `.env`. The three bots use
+separate systemd `DynamicUser` identities and scoped `/etc/221b/*.env` files.
+The research worker runs as the unprivileged `watsonagent` account, without
+Docker access, and uses a dedicated site clone and repository-scoped deploy key.
+Follow [the canonical guide's isolation runbook](../../docs/guide.md#691-install-the-isolated-research-worker)
+before installing or upgrading `watsonbot`, `researchbot`, `alertsbot`, or the
+research worker. Those units must not be installed with the repository-wide
+`.env` file.
 
 ## Install
 
@@ -18,20 +26,20 @@ From `/srv/221B`:
 ```bash
 sudo install -m 644 deploy/systemd/221b.service /etc/systemd/system/221b.service
 sudo install -m 644 deploy/systemd/watsond.service /etc/systemd/system/watsond.service
-sudo install -m 644 deploy/systemd/watsonbot.service /etc/systemd/system/watsonbot.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now 221b.service
 sudo systemctl enable --now watsond.service
-sudo systemctl enable --now watsonbot.service
 ```
+
+Install the four isolated bot/worker units only by following the guide's
+runbook linked above.
 
 ## Verify
 
 ```bash
-systemctl --no-pager --full status 221b.service watsond.service watsonbot.service
+systemctl --no-pager --full status 221b.service watsond.service
 curl -fsS http://127.0.0.1:8765/health
 journalctl -u watsond.service -n 50 --no-pager
-journalctl -u watsonbot.service -n 50 --no-pager
 make doctor
 make health
 ```
@@ -40,7 +48,7 @@ After pulling code changes:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl restart watsond.service watsonbot.service
+sudo systemctl restart watsond.service
 ```
 
 `systemctl enable --now` does not restart an already-active unit. Use

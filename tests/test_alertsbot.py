@@ -50,16 +50,12 @@ class MenuTests(unittest.TestCase):
 
 
 class AuthTests(unittest.TestCase):
-    def test_token_takes_precedence(self):
-        with patch.dict(os.environ, {"GRAFANA_API_TOKEN": "abc", "GRAFANA_ADMIN_PASSWORD": "pw"}):
+    def test_uses_service_account_token(self):
+        with patch.dict(os.environ, {"GRAFANA_API_TOKEN": "abc"}):
             self.assertEqual(_headers()["Authorization"], "Bearer abc")
 
-    def test_falls_back_to_basic(self):
-        with patch.dict(os.environ, {"GRAFANA_API_TOKEN": "", "GRAFANA_ADMIN_PASSWORD": "pw"}):
-            self.assertTrue(_headers()["Authorization"].startswith("Basic "))
-
     def test_no_credentials_raises(self):
-        with patch.dict(os.environ, {"GRAFANA_API_TOKEN": "", "GRAFANA_ADMIN_PASSWORD": ""}):
+        with patch.dict(os.environ, {"GRAFANA_API_TOKEN": ""}):
             with self.assertRaises(RuntimeError):
                 _headers()
 

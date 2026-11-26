@@ -1,7 +1,7 @@
 # 221B Homelab — Build & Operations Guide
 
 **Status:** canonical guide — current v1 plus the target end-to-end build  
-**Last updated:** 2026-10-27  
+**Last updated:** 2026-11-26
 **Replaces:** the legacy `homelab-guide.html` and `docs/221B-guide.html`  
 **Companion:** [Architecture](architecture.md) · [Lifecycle](lifecycle.md) · [Build Log](221B-build-log.md)
 
@@ -505,25 +505,23 @@ supported through the API.
 
 ### 6.9 Research worker
 
-The worker turns a queued job into a committed article. It runs OpenCode in the
-site repository, validates the result, regenerates the index pages, commits, and
-pushes. It is the only component that writes outside `content/`.
+The checked-in worker implements the following isolated workflow. Until the
+6.9.1 migration is applied, the live worker still runs as `dpr` with the old
+unit and shared `.env`.
 
-Prerequisites:
+The worker turns a queued job into a committed article. It takes a process lock,
+pulls its dedicated clean clone at `${DATA_ROOT}/research/repo`, creates an
+isolated Git worktree for the job, and runs OpenCode there. After validation it
+regenerates indexes, stages only the article/metadata/index files, commits,
+pushes `HEAD` to `main`, and removes the job worktree. A failed draft is
+archived under `${DATA_ROOT}/research/<job-id>/` before the worktree is removed.
+A push failure preserves the worktree for inspection. It is the only component
+that writes published site files.
 
-- the site repo exists at `RESEARCH_REPO` (default `~/Projects/research`)
-- it has `AGENTS.md`, `templates/`, `assets/style.css`
-- `opencode` is installed and authenticated for `RESEARCH_MODEL`
-- `~/.config/opencode/agents/research.md` exists and denies shell access
-
-Install and start:
-
-```bash
-sudo install -m 644 deploy/systemd/research-worker.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now research-worker.service
-journalctl -u research-worker.service -f
-```
+Prerequisites and the full first-install/migration procedure are in
+[6.9.1](#691-install-the-isolated-research-worker). It provisions the separate
+clone, provider authentication, scoped deploy key, mode-600 service environment,
+and unprivileged worker unit before the service is enabled.
 
 Queue a job and watch it:
 
@@ -532,17 +530,19 @@ watson research "how do I look ahead during F2L" \
   --level shallow --category hobby/cubing/f2l --wait
 ```
 
-Expected: the worker claims it, the agent writes two files, the worker validates
-them, regenerates `index.html` and the category indexes, commits, and pushes. A
-rejected article leaves the repository unchanged and the job `failed` with a
-reason.
+Expected: the worker claims it, the agent writes two files in its job worktree,
+the worker validates them, regenerates `index.html` and the category indexes,
+commits, pushes, and removes only that job worktree. A rejected article is
+archived outside the clone and the job is `failed` with a reason.
 
 Failure recovery:
 
 ```bash
 journalctl -u research-worker.service -n 50   # why the agent or validator failed
-cd ~/Projects/research && git status          # must be clean between jobs
-git log --oneline -3                          # one commit per published note
+sudo -u watsonagent -H git -C /srv/221B-data/research/repo status --short
+sudo -u watsonagent -H git -C /srv/221B-data/research/repo log --oneline -3
+sudo -u watsonagent -H git -C \
+  '/srv/221B-data/research/worktrees/<job-id>' status --short
 ```
 
 If a job is stuck in `running`, the worker requeues jobs older than 30 minutes
@@ -553,11 +553,218 @@ curl -s -X POST -H "Authorization: Bearer $WATSON_WORKER_TOKEN" \
   http://127.0.0.1:8765/jobs/stale/requeue
 ```
 
-Security: the worker runs as your user because it must write to the repository
-and run `opencode`. The agent itself is constrained by
-`~/.config/opencode/agents/research.md`: no shell, edits only under `content/`,
-no reads of `*.env`, no external directories. Nothing in the site repository can
-relax those rules.
+Security: after migration, `research-worker.service` runs as `watsonagent`,
+which must not be in the Docker group. It uses a dedicated site clone and
+repository-scoped write deploy key; it does not share the operator's checkout.
+OpenCode receives only runtime path variables, not Watson tokens or Git
+credentials. The checked-in agent policy denies shell, limits edits to
+`content/`, denies `.env` reads, and denies external directories. The service
+unit makes the research runtime path writable and protects the rest of the host
+filesystem.
+
+### 6.9.1 Install the isolated research worker
+
+This is a one-time host migration. Do not start the new worker until its
+OpenCode authentication and GitHub deploy key are provisioned.
+
+**Prerequisites:** root access, `watsonagent` exists and is not in the Docker
+group, `.env` is mode 600, and the operator can add a repository deploy key in
+GitHub. Never copy a private key or token into chat or Git.
+
+1. Back up the currently installed worker-related units for rollback, then
+   render separate root-only environment files. First confirm there is no
+   running research job, then stop the old worker so it cannot claim another
+   job during the migration. Values are never printed:
+
+   ```bash
+   watson jobs --limit 10
+   sudo systemctl stop research-worker.service
+   systemctl is-active research-worker.service || true
+   pgrep -af '[c]ontrol.research.worker' || true
+   backup_dir="/etc/221b/rollback/$(date +%Y%m%d-%H%M%S)"
+   sudo install -d -o root -g root -m 700 "$backup_dir"
+   for unit in watsonbot researchbot alertsbot research-worker; do
+     if sudo test -f "/etc/systemd/system/$unit.service"; then
+       sudo cp -a "/etc/systemd/system/$unit.service" "$backup_dir/"
+     fi
+   done
+   printf 'Saved rollback units under %s\n' "$backup_dir"
+   sudo install -d -o root -g root -m 700 /etc/221b
+   sudo .venv/bin/python scripts/split-service-env.py \
+     --source .env --destination /etc/221b
+   sudo find /etc/221b -maxdepth 1 -type f -name '*.env' \
+     -exec stat -c '%a %U:%G %n' {} +
+   ```
+
+   Do not proceed if `watson jobs` shows a `running` job. Wait for it to finish
+   and check again. After stopping the unit, `systemctl is-active` should print
+   `inactive` and `pgrep` should find no manual worker process. If a manual
+   worker exists, stop it gracefully from its terminal and confirm it exited;
+   do not start the new worker alongside it.
+
+   Expected: one file each for `watsonbot`, `researchbot`, `alertsbot`, and
+   `research-worker`; every file is `600 root:root`. The worker file points to
+   `/srv/221B-data/research/repo`, separate from the operator's checkout. The
+   alerts bot requires a Viewer-scoped Grafana service-account token; the admin
+   password is never included in its environment.
+
+2. Create the worker's private runtime and OpenCode directories, then install
+   the checked-in agent policy:
+
+   ```bash
+   if ! getent passwd watsonagent >/dev/null; then
+     sudo useradd --system --create-home --home-dir /home/watsonagent \
+       --shell /usr/bin/nologin --user-group watsonagent
+   fi
+   id watsonagent
+   sudo install -d -o watsonagent -g watsonagent -m 700 \
+     /srv/221B-data/research \
+     /srv/221B-data/research/logs \
+     /srv/221B-data/research/worktrees \
+     /home/watsonagent/.ssh \
+     /home/watsonagent/.config/opencode/agents \
+     /home/watsonagent/.local/share/opencode \
+     /home/watsonagent/.cache/opencode
+   sudo install -o watsonagent -g watsonagent -m 644 \
+     deploy/opencode/agents/research.md \
+     /home/watsonagent/.config/opencode/agents/research.md
+   ```
+
+   `id watsonagent` must not list `docker`. If it does, remove only that
+   account's Docker membership before proceeding:
+
+   ```bash
+   sudo gpasswd -d watsonagent docker
+   id -nG watsonagent
+   ```
+
+   The second command must no longer list `docker`.
+
+3. Authenticate OpenCode as the worker user using the chosen provider's
+   interactive login. Then create a new ED25519 key **as `watsonagent`**, if a
+   suitable repository-only key does not already exist:
+
+   ```bash
+   sudo -u watsonagent -H opencode auth login
+   sudo -u watsonagent -H ssh-keygen -t ed25519 -N '' \
+      -f /home/watsonagent/.ssh/research_deploy_key \
+      -C 221b-research-worker
+   sudo cat /home/watsonagent/.ssh/research_deploy_key.pub
+   ```
+
+   If the key already exists, do not overwrite it; verify its scope and
+   permissions instead. Add only the public key to the research repository's
+   **write-enabled deploy keys**. Do not add it as an account-wide key. Keep the
+   private key at mode `600`, owned by `watsonagent`. Fetch the public host key
+   and compare its fingerprint with GitHub's published SSH fingerprints before
+   installing it:
+
+   ```bash
+   mkdir -p /tmp/opencode
+   ssh-keyscan -t ed25519 github.com > /tmp/opencode/github_known_hosts
+   ssh-keygen -lf /tmp/opencode/github_known_hosts
+   # Compare the fingerprint above with GitHub's currently published fingerprints.
+   sudo install -o watsonagent -g watsonagent -m 644 \
+     /tmp/opencode/github_known_hosts /home/watsonagent/.ssh/known_hosts
+   sudo tee /home/watsonagent/.ssh/config >/dev/null <<'EOF'
+   Host github.com
+     HostName github.com
+     User git
+     IdentityFile /home/watsonagent/.ssh/research_deploy_key
+     IdentitiesOnly yes
+     StrictHostKeyChecking yes
+     UserKnownHostsFile /home/watsonagent/.ssh/known_hosts
+   EOF
+   sudo chown watsonagent:watsonagent /home/watsonagent/.ssh/config
+   sudo chmod 600 /home/watsonagent/.ssh/config
+   ```
+
+   Do not install the key if the fingerprint does not match. If GitHub rotates
+   it, retrieve the current official fingerprint and repeat verification.
+
+4. Clone the research site using its SSH URL, as `watsonagent`:
+
+   ```bash
+   sudo -u watsonagent -H git clone '<research-git-ssh-url>' \
+     /srv/221B-data/research/repo
+   sudo -u watsonagent -H git -C /srv/221B-data/research/repo status --short
+   sudo -u watsonagent -H git -C /srv/221B-data/research/repo remote get-url origin
+   ```
+
+   Expected: clean status and an SSH `origin` for the intended site repository.
+   The worker will refuse a dirty base checkout or a missing `origin`.
+
+5. Install the bot and worker units, reload systemd, and restart the four
+   services. `watsond` is deliberately unchanged:
+
+   ```bash
+   for unit in watsonbot researchbot alertsbot research-worker; do
+     sudo install -m 644 "deploy/systemd/$unit.service" \
+       "/etc/systemd/system/$unit.service"
+   done
+   sudo systemctl daemon-reload
+   sudo systemctl enable watsonbot researchbot alertsbot research-worker
+   sudo systemctl restart watsonbot researchbot alertsbot research-worker
+   ```
+
+**Verify:**
+
+```bash
+systemctl show -p DynamicUser -p User watsonbot.service researchbot.service alertsbot.service
+systemctl show -p DynamicUser -p User research-worker.service
+id -nG watsonagent
+sudo find /etc/221b -maxdepth 1 -type f -name '*.env' \
+  -exec stat -c '%a %U:%G %n' {} +
+systemctl --no-pager --full status watsonbot researchbot alertsbot research-worker
+curl -fsS http://127.0.0.1:8765/health
+journalctl -u research-worker -n 50 --no-pager
+```
+
+Expected: the three Telegram bots report `DynamicUser=yes`; the worker reports
+`User=watsonagent`, and `id -nG watsonagent` excludes `docker`. All four
+services are active. A private, shallow test job should publish one note; check
+the result and confirm its worktree is removed. Do not run a public test job
+without intending to publish its article.
+
+**Troubleshoot and rollback:**
+
+- `Failed to load environment files`: rerun the renderer and check root-only
+  file ownership/modes with `stat`; never print the values to diagnose it.
+- If environment generation reports an empty `GRAFANA_API_TOKEN`, configure a
+  Viewer-scoped Grafana service-account token in `.env`; an admin password is
+  deliberately not accepted for this bot.
+- Worker `opencode` authentication fails: run the provider login again as
+  `watsonagent`, then inspect the unit journal. Do not copy the operator's
+  authentication file.
+- Git push fails: check the deploy key is attached to the correct repository,
+  has write access, and the host key is verified. The worker preserves the
+  failed job worktree for inspection.
+- To roll back, restore the saved unit files from `/etc/221b/rollback/`, reload
+  systemd, and restart the same services. Ensure the research queue is idle
+  first:
+
+  ```bash
+  watson jobs --limit 10
+  sudo systemctl stop research-worker.service
+  backup_dir='<backup-dir-from-step-1>'
+  for unit in watsonbot researchbot alertsbot research-worker; do
+    if sudo test -f "$backup_dir/$unit.service"; then
+      sudo cp -a "$backup_dir/$unit.service" \
+        "/etc/systemd/system/$unit.service"
+    fi
+  done
+  sudo systemctl daemon-reload
+  sudo systemctl restart watsonbot researchbot alertsbot research-worker
+  ```
+
+  The generated environment files can remain in place; restored units do not
+  use them. Do not delete research data or keys as part of rollback.
+
+**Security:** `watsond` remains the one trusted Docker-capable service and still
+loads the repository `.env` to invoke Compose. Bot units get distinct temporary
+systemd identities and only their own credentials. The research worker gets
+only its worker token, OpenCode user credentials, and repository-scoped deploy
+key. Rotation of any credential previously shared in chat remains mandatory.
 
 ### 6.10 Research bot
 
@@ -913,8 +1120,8 @@ every label and is intentionally replaced. Editing the template requires
 read only at startup.
 
 It reads alerts through a Grafana **service account** with the Viewer role
-(`GRAFANA_API_TOKEN`), falling back to `admin` + `GRAFANA_ADMIN_PASSWORD` only if
-no token is set. It never changes alerts and has no control-plane access.
+(`GRAFANA_API_TOKEN`). There is no administrator-password fallback. It never
+changes alerts and has no control-plane access.
 
 ```bash
 # configure or rotate

@@ -6,7 +6,6 @@ changes alerts and never touches the control plane.
 
 from __future__ import annotations
 
-import base64
 import html
 import json
 import os
@@ -24,7 +23,6 @@ GRAFANA_URL = (
     or f"http://{os.environ.get('TAILSCALE_IP', '127.0.0.1')}:3000"
 ).rstrip("/")
 GRAFANA_API_TOKEN = os.environ.get("GRAFANA_API_TOKEN", "")
-GRAFANA_ADMIN_PASSWORD = os.environ.get("GRAFANA_ADMIN_PASSWORD", "")
 
 ALLOWED_USER_IDS = {
     int(value.strip())
@@ -41,13 +39,9 @@ COMMANDS = [
 
 def _headers() -> dict[str, str]:
     token = os.environ.get("GRAFANA_API_TOKEN", GRAFANA_API_TOKEN)
-    password = os.environ.get("GRAFANA_ADMIN_PASSWORD", GRAFANA_ADMIN_PASSWORD)
     if token:
         return {"Authorization": f"Bearer {token}"}
-    if password:
-        basic = base64.b64encode(f"admin:{password}".encode()).decode()
-        return {"Authorization": f"Basic {basic}"}
-    raise RuntimeError("no Grafana credentials configured")
+    raise RuntimeError("GRAFANA_API_TOKEN is not set")
 
 
 def fetch_alerts() -> list[dict]:

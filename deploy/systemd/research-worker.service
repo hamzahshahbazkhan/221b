@@ -6,14 +6,22 @@ Requires=watsond.service
 
 [Service]
 Type=simple
-User=dpr
-Group=users
+User=watsonagent
+Group=watsonagent
+UMask=0077
 WorkingDirectory=/srv/221B
-EnvironmentFile=/srv/221B/.env
+EnvironmentFile=/etc/221b/research-worker.env
+Environment=HOME=/home/watsonagent
 ExecStart=/srv/221B/.venv/bin/python -m control.research.worker
 Restart=always
 RestartSec=15s
 TimeoutStopSec=20s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/221B-data/research /home/watsonagent/.local/share/opencode /home/watsonagent/.cache/opencode
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
 [Install]
 WantedBy=multi-user.target
