@@ -722,17 +722,19 @@ This is why the backup gate exists.
 
 ### 9.3 Token scopes
 
-| Token | Used by | Can do |
+| Token | Used by | Allowed API operations |
 |---|---|---|
-| `WATSON_CLI_TOKEN` | CLI | Read status/audit; start/stop/restart |
-| `WATSON_TELEGRAM_TOKEN` | Control bot | Same as CLI, scoped to Telegram |
-| `WATSON_ASSISTANT_TOKEN` | Assistant bot | Chat/RAG only; no Docker |
-| `WATSON_ALERT_TOKEN` | Alerts bot/webhook | Send alert, mute; no Docker |
-| `WATSON_RESEARCH_TOKEN` | Research bot | Enqueue/read own research jobs |
-| `WATSON_BUILD_TOKEN` | Build bot | Enqueue/read own build jobs; no deploy |
-| App internal tokens | Apps | Only their own APIs |
+| `WATSON_CLI_TOKEN` | Watson CLI | Service status/actions, disk, audit, research jobs |
+| `WATSON_TELEGRAM_TOKEN` | Control bot | Service status/actions, disk, audit |
+| `WATSON_RESEARCH_TOKEN` | Research bot | Research-job enqueue/read/ack only |
+| `WATSON_WORKER_TOKEN` | Research worker | Claim/progress/result/requeue research jobs only |
+| `WATSON_METRICS_TOKEN` | Prometheus | `/metrics` only |
+| Grafana service-account token | Alerts bot | Read active Grafana alerts only |
+| Build/app tokens | Future | Not issued until those components exist |
 
-- Tokens are random, separate, and stored in `.env`/`/etc/221b/*.env` mode 600.
+- Tokens are random and distinct. Current host secrets are in `.env` mode 600;
+  per-service environment files and OS-user isolation are a planned hardening
+  step, not current state.
 - Never reuse the Immich DB password as an API token.
 - Remove migration fallbacks after all clients move; the old shared token is
   rejected by current code.
