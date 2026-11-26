@@ -733,17 +733,18 @@ log limits apply when containers are next recreated. The new `/version` and
   under `${DATA_ROOT}/research/worktrees/<job-id>`, and stages only the validated
   article, metadata, and generated indexes. Failed drafts are archived by job;
   failed pushes retain their worktree.
-- A small process lock prevents simultaneous worker instances. OpenCode does not
-  inherit Watson, Telegram, Grafana, or database credentials; the configured
-  search-provider key remains available for web research.
+- The systemd worker is the supported singleton. OpenCode does not inherit
+  Watson, Telegram, Grafana, or database credentials; the configured
+  search-provider key remains available for web research. Git uses the existing
+  `dpr` identity.
 - Tests cover local-remote publishing, per-job isolation, exact staging, safe job
-  IDs, draft preservation, symlink rejection, worker locking, and agent
-  environment filtering.
+  IDs, draft preservation, symlink rejection, and agent environment filtering.
 - The alerts bot now requires its Viewer-scoped Grafana service-account token;
   the administrator-password fallback was removed.
-- Verified: `make test` 109 tests pass, `make validate` passes, `make doctor` 41
-  passed/0 failed/0 warnings, `make health` 9/9, and systemd unit verification
-  passes. Live units remain on the existing `dpr` / `.env` setup; no host
+- Verified: `make test` 108 tests pass, `make validate` passes, `make health`
+  9/9, and systemd unit verification passes. `make doctor` reports 40 passed,
+  1 failed: SSH is closed in the Tailscale firewall zone. No firewall change
+  was made. Live units remain on the existing `dpr` / `.env` setup; no host
   migration, account creation, or deploy-key setup was performed.
 - Previously exposed credentials still need rotation from the operator's
   password manager; no replacement value was requested, generated, or shared.

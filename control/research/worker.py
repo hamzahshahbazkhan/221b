@@ -7,7 +7,6 @@ happens here, after validation.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -29,9 +28,7 @@ BASE_REPO = Path(
 ).expanduser()
 REPO = BASE_REPO
 DATA_ROOT = Path(os.environ.get("DATA_ROOT", "/srv/221B-data"))
-WORKTREE_ROOT = Path(
-    os.environ.get("RESEARCH_WORKTREE_ROOT", str(DATA_ROOT / "research" / "worktrees"))
-).expanduser()
+WORKTREE_ROOT = DATA_ROOT / "research" / "worktrees"
 MODEL = os.environ.get("RESEARCH_MODEL", "opencode-go/deepseek-v4.1-flash")
 TIMEOUT = int(os.environ.get("RESEARCH_TIMEOUT_SECONDS", "1200"))
 LEVEL_TIMEOUTS = {"shallow": 420, "deep": 900, "verydeep": 1800}
@@ -47,20 +44,6 @@ WORD_TARGETS = {
 
 def log(message: str) -> None:
     print(f"[research] {message}", flush=True)
-
-
-def acquire_worker_lock(path: Path | None = None):
-    """Prevent a manual worker and its systemd instance from racing."""
-
-    lock_path = path or (DATA_ROOT / "research" / "worker.lock")
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    handle = lock_path.open("a", encoding="utf-8")
-    try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        handle.close()
-        return None
-    return handle
 
 
 def agent_environment(repo: Path) -> dict[str, str]:
@@ -104,17 +87,6 @@ def api(path: str, method: str = "GET", payload: dict | None = None) -> dict | N
     return json.loads(raw) if raw else None
 
 
-def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        timeout=180,
-        check=check,
-    )
-
-
 def git_at(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *args],
@@ -124,6 +96,10 @@ def git_at(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedPr
         timeout=180,
         check=check,
     )
+
+
+def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return git_at(REPO, *args, check=check)
 
 
 def has_remote(repo: Path | None = None) -> bool:
@@ -325,16 +301,7 @@ def publish(article: Path, job: dict) -> tuple[bool, str, str]:
     metadata_rel = article.with_suffix(".json").relative_to(REPO)
     generated = [path.relative_to(REPO) for path in index_paths]
     git("add", "--", str(article_rel), str(metadata_rel), *(str(path) for path in generated))
-    committed = git(
-        "-c",
-        "user.name=221B Research Worker",
-        "-c",
-        "user.email=research-worker@221b.invalid",
-        "commit",
-        "-m",
-        subject,
-        check=False,
-    )
+    committed = git("commit", "-m", subject, check=False)
     if committed.returncode != 0:
         return False, f"git commit failed: {committed.stderr.strip()[:200]}", ""
     short = git("rev-parse", "--short", "HEAD").stdout.strip()
@@ -424,10 +391,6 @@ def main() -> int:
         return 1
     if not (REPO / "AGENTS.md").is_file():
         log(f"{REPO} does not look like the research repo")
-        return 1
-    lock_handle = acquire_worker_lock()
-    if lock_handle is None:
-        log("another research worker holds the lock; refusing a second instance")
         return 1
     api("/jobs/stale/requeue", "POST")
     log(f"watching jobs; repo={REPO} model={MODEL}")

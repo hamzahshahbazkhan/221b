@@ -143,18 +143,6 @@ class ResearchWorkerGitTests(unittest.TestCase):
         self.assertIn("content/inbox/note.html", remote_files)
         self.assertNotIn("human-edit.txt", remote_files)
 
-    def test_worker_lock_prevents_a_second_instance(self):
-        lock = self.data / "research" / "worker.lock"
-        first = worker.acquire_worker_lock(lock)
-        self.assertIsNotNone(first)
-        try:
-            self.assertIsNone(worker.acquire_worker_lock(lock))
-        finally:
-            first.close()
-        second = worker.acquire_worker_lock(lock)
-        self.assertIsNotNone(second)
-        second.close()
-
     def test_agent_environment_excludes_service_credentials(self):
         with patch.dict(
             "os.environ",

@@ -511,8 +511,8 @@ per-job detached worktree under `${DATA_ROOT}/research/worktrees/<job-id>`, and
 runs OpenCode there. After validation, it stages only the article, metadata,
 and generated indexes, commits, and pushes to `main`. This prevents unrelated
 base-checkout changes from being published. Failed drafts are archived under
-`${DATA_ROOT}/research/<job-id>/`; failed pushes leave the worktree for
-inspection. A process lock prevents two workers from running at once.
+`${DATA_ROOT}/research/<job-id>`; failed pushes leave the worktree for
+inspection. Run only one worker instance through its systemd unit.
 
 Prerequisites: `RESEARCH_REPO` exists and has an `origin` remote; OpenCode is
 authenticated for `RESEARCH_MODEL`; the existing
