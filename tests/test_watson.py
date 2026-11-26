@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from fastapi.testclient import TestClient
 
 from control.watsond.app import audit, services
 from control.watsond.app.main import (
@@ -24,20 +25,20 @@ class WatsonTests(unittest.TestCase):
         result = health()
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["service"], "watsond")
-        self.assertEqual(result["version"], "0.2.0")
+        self.assertEqual(result["version"], "0.2.1")
         self.assertIsInstance(result["uptime_seconds"], int)
 
     def test_version_reports_manifest_count(self):
         self.assertEqual(
             version(),
-            {"service": "watsond", "version": "0.2.0", "manifest_stacks": 6},
+            {"service": "watsond", "version": "0.2.1", "manifest_stacks": 6},
         )
 
     def test_metrics_are_prometheus_compatible(self):
-        body = metrics("cli").body.decode()
+        body = metrics("metrics").body.decode()
         self.assertIn("watsond_up 1", body)
         self.assertIn("watsond_manifest_stacks 6", body)
-        self.assertIn('watsond_info{version="0.2.0"} 1', body)
+        self.assertIn('watsond_info{version="0.2.1"} 1', body)
 
     def test_authentication_accepts_only_configured_token(self):
         with patch.dict(
@@ -175,6 +176,7 @@ class WatsonTests(unittest.TestCase):
                 "WATSON_TELEGRAM_TOKEN": "telegram-token",
                 "WATSON_RESEARCH_TOKEN": "research-token",
                 "WATSON_WORKER_TOKEN": "worker-token",
+                "WATSON_METRICS_TOKEN": "metrics-token",
             },
         ):
             for token, role in (
@@ -182,6 +184,7 @@ class WatsonTests(unittest.TestCase):
                 ("telegram-token", "telegram"),
                 ("research-token", "research"),
                 ("worker-token", "worker"),
+                ("metrics-token", "metrics"),
             ):
                 credentials = HTTPAuthorizationCredentials(
                     scheme="Bearer", credentials=token
@@ -191,24 +194,152 @@ class WatsonTests(unittest.TestCase):
     def test_role_scoping_rejects_other_tokens(self):
         worker_only = require_roles("worker")
         self.assertEqual(worker_only("worker"), "worker")
-        with self.assertRaises(HTTPException) as raised:
-            worker_only("research")
+        with patch("control.watsond.app.main.record"):
+            with self.assertRaises(HTTPException) as raised:
+                worker_only("research")
         self.assertEqual(raised.exception.status_code, 403)
 
-    def test_research_tokens_cannot_control_services(self):
-        with patch.dict(
-            os.environ,
-            {
-                "WATSON_CLI_TOKEN": "cli-token",
-                "WATSON_TELEGRAM_TOKEN": "telegram-token",
-                "WATSON_RESEARCH_TOKEN": "research-token",
-                "WATSON_WORKER_TOKEN": "worker-token",
-            },
-        ):
-            credentials = HTTPAuthorizationCredentials(
-                scheme="Bearer", credentials="research-token"
+class WatsonAuthorizationRouteTests(unittest.TestCase):
+    TOKENS = {
+        "WATSON_CLI_TOKEN": "cli-token",
+        "WATSON_TELEGRAM_TOKEN": "telegram-token",
+        "WATSON_RESEARCH_TOKEN": "research-token",
+        "WATSON_WORKER_TOKEN": "worker-token",
+        "WATSON_METRICS_TOKEN": "metrics-token",
+    }
+
+    def setUp(self):
+        env_patch = patch.dict(os.environ, self.TOKENS)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        record_patch = patch("control.watsond.app.main.record")
+        self.record = record_patch.start()
+        self.addCleanup(record_patch.stop)
+        self.client = TestClient(app)
+
+    @staticmethod
+    def headers(role):
+        return {"Authorization": f"Bearer {role}-token"}
+
+    def test_only_operators_can_read_services_or_change_them(self):
+        with patch("control.watsond.app.main.list_services", return_value={"memos": []}):
+            with patch("control.watsond.app.main.change_service", return_value="running") as change:
+                for role in ("cli", "telegram"):
+                    headers = self.headers(role)
+                    self.assertEqual(self.client.get("/services", headers=headers).status_code, 200)
+                    self.assertEqual(self.client.post("/services/memos/start", headers=headers).status_code, 200)
+                for role in ("research", "worker", "metrics"):
+                    headers = self.headers(role)
+                    self.assertEqual(self.client.get("/services", headers=headers).status_code, 403, role)
+                    self.assertEqual(self.client.post("/services/memos/start", headers=headers).status_code, 403, role)
+                self.assertEqual(change.call_count, 2)
+                self.record.assert_any_call(
+                    actor="research",
+                    action="authorization_denied",
+                    service=None,
+                    success=False,
+                    detail="required role: cli, telegram",
+                )
+
+    def test_stop_confirmation_is_checked_after_role_authorization(self):
+        with patch("control.watsond.app.main.change_service", return_value="stopped") as change:
+            response = self.client.post(
+                "/services/memos/stop",
+                headers={**self.headers("research"), "X-Watson-Confirm": "stop memos"},
             )
-            self.assertEqual(require_token(credentials), "research")
+            self.assertEqual(response.status_code, 403)
+            change.assert_not_called()
+
+            response = self.client.post("/services/memos/stop", headers=self.headers("telegram"))
+            self.assertEqual(response.status_code, 409)
+            response = self.client.post(
+                "/services/memos/stop",
+                headers={**self.headers("telegram"), "X-Watson-Confirm": "stop memos"},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(change.call_count, 1)
+
+    def test_only_metrics_role_can_scrape_metrics(self):
+        self.assertEqual(self.client.get("/metrics", headers=self.headers("metrics")).status_code, 200)
+        for role in ("cli", "telegram", "research", "worker"):
+            self.assertEqual(self.client.get("/metrics", headers=self.headers(role)).status_code, 403, role)
+
+    def test_only_operator_roles_can_read_disk_and_audit(self):
+        with patch("control.watsond.app.main.disk_snapshot", return_value={"filesystems": [], "docker": {}}):
+            with patch("control.watsond.app.main.recent", return_value=[]):
+                for role in ("cli", "telegram"):
+                    headers = self.headers(role)
+                    self.assertEqual(self.client.get("/system/disk", headers=headers).status_code, 200)
+                    self.assertEqual(self.client.get("/audit", headers=headers).status_code, 200)
+                for role in ("research", "worker", "metrics"):
+                    headers = self.headers(role)
+                    self.assertEqual(self.client.get("/system/disk", headers=headers).status_code, 403, role)
+                    self.assertEqual(self.client.get("/audit", headers=headers).status_code, 403, role)
+
+    def test_research_role_cannot_create_a_build_job(self):
+        with patch("control.watsond.app.main.job_store.enqueue") as enqueue:
+            response = self.client.post(
+                "/jobs",
+                headers=self.headers("research"),
+                json={"role": "build", "kind": "deep", "category": "inbox", "prompt": "test"},
+            )
+        self.assertEqual(response.status_code, 403)
+        enqueue.assert_not_called()
+
+    def test_research_role_can_create_a_research_job(self):
+        job = {
+            "id": "1234abcd",
+            "role": "research",
+            "kind": "deep",
+            "category": "inbox",
+            "prompt": "test",
+            "chat_id": 1,
+            "status": "queued",
+        }
+        with patch("control.watsond.app.main.job_store.enqueue", return_value=job) as enqueue:
+            response = self.client.post(
+                "/jobs",
+                headers=self.headers("research"),
+                json={"role": "research", "kind": "deep", "category": "inbox", "prompt": "test"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], "1234abcd")
+        enqueue.assert_called_once()
+
+    def test_research_job_list_is_filtered_and_worker_cannot_list(self):
+        with patch("control.watsond.app.main.job_store.list_jobs", return_value=[]) as listing:
+            response = self.client.get("/jobs", headers=self.headers("research"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(listing.call_args.kwargs["role"], "research")
+        self.assertEqual(self.client.get("/jobs", headers=self.headers("worker")).status_code, 403)
+
+    def test_research_client_cannot_read_a_build_job(self):
+        with patch("control.watsond.app.main.job_store.get", return_value={"id": "abcd", "role": "build"}):
+            response = self.client.get("/jobs/abcd", headers=self.headers("research"))
+        self.assertEqual(response.status_code, 404)
+
+    def test_worker_cannot_claim_or_update_build_jobs(self):
+        with patch("control.watsond.app.main.job_store.claim") as claim:
+            response = self.client.post(
+                "/jobs/next/claim?role=build", headers=self.headers("worker")
+            )
+        self.assertEqual(response.status_code, 403)
+        claim.assert_not_called()
+
+        with patch("control.watsond.app.main.job_store.get", return_value={"id": "abcd", "role": "build"}):
+            with patch("control.watsond.app.main.job_store.set_progress") as update:
+                response = self.client.post(
+                    "/jobs/abcd/progress",
+                    headers=self.headers("worker"),
+                    json={"detail": "test"},
+                )
+        self.assertEqual(response.status_code, 404)
+        update.assert_not_called()
+
+    def test_research_role_cannot_acknowledge_a_build_job(self):
+        with patch("control.watsond.app.main.job_store.acknowledge", return_value={"id": "abcd", "role": "build"}):
+            response = self.client.post("/jobs/abcd/ack", headers=self.headers("research"))
+        self.assertEqual(response.status_code, 404)
 
 
 if __name__ == "__main__":

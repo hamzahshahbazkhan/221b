@@ -126,14 +126,24 @@ def get(job_id: str) -> dict[str, Any] | None:
     return _to_dict(row)
 
 
-def list_jobs(limit: int = 20, status: str | None = None) -> list[dict[str, Any]]:
+def list_jobs(
+    limit: int = 20,
+    status: str | None = None,
+    role: str | None = None,
+) -> list[dict[str, Any]]:
     if status is not None and status not in STATUSES:
         raise ValueError(f"status must be one of: {', '.join(STATUSES)}")
     query = "SELECT * FROM jobs"
     params: list[Any] = []
+    filters: list[str] = []
     if status is not None:
-        query += " WHERE status = ?"
+        filters.append("status = ?")
         params.append(status)
+    if role is not None:
+        filters.append("role = ?")
+        params.append(role)
+    if filters:
+        query += " WHERE " + " AND ".join(filters)
     query += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
     params.append(limit)
     with _connect() as connection:
@@ -212,17 +222,21 @@ def acknowledge(job_id: str) -> dict[str, Any] | None:
     return _to_dict(row)
 
 
-def requeue_stale(minutes: int = STALE_MINUTES) -> int:
+def requeue_stale(minutes: int = STALE_MINUTES, role: str | None = None) -> int:
     """Return jobs stuck in ``running`` to the queue after a crash."""
 
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat(
         timespec="seconds"
     )
     with _connect() as connection:
-        cursor = connection.execute(
+        query = (
             "UPDATE jobs SET status = 'queued', started_at = NULL,"
             " detail = 'requeued after a stale run'"
-            " WHERE status = 'running' AND COALESCE(started_at, created_at) < ?",
-            (cutoff,),
+            " WHERE status = 'running' AND COALESCE(started_at, created_at) < ?"
         )
+        params: list[Any] = [cutoff]
+        if role is not None:
+            query += " AND role = ?"
+            params.append(role)
+        cursor = connection.execute(query, params)
         return cursor.rowcount

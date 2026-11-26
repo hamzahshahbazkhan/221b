@@ -706,3 +706,20 @@ log limits apply when containers are next recreated. The new `/version` and
   the state instead of exiting silently under `pipefail`.
 - Verified: `221b up` reports 6/6 stacks, control up, 9/9 health; shell suite
   passes with new assertions for control-plane start and config init.
+
+## Watson route authorization by role (2026-11-26)
+
+- Fixed the service-control authorization gap: service status/actions, disk and
+  audit now require CLI or control-Telegram roles; Prometheus `/metrics` only
+  accepts the metrics role.
+- Research jobs are limited to CLI/research clients. Research tokens can see
+  only research jobs; build-job API submissions are rejected until a separate
+  build worker/token policy exists. Worker claim/requeue/progress/result are
+  restricted to research jobs.
+- Valid-but-wrong-role requests return 403 and record an
+  `authorization_denied` audit event; unknown tokens still return 401.
+- Added HTTP-level route tests (not only helper tests) for allow/deny behavior,
+  stop confirmation ordering, job role filtering and metrics scope.
+- Verified: `make test` 102 tests pass, Compose validation passes, `make doctor`
+  41 passed/0 failed/0 warnings. Live service restart/endpoint check remains to
+  be recorded after deployment.

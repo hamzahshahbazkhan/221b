@@ -440,15 +440,16 @@ Then:
 
 ```bash
 curl -fsS http://127.0.0.1:8765/version
-curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
+curl -fsS -H "Authorization: Bearer $WATSON_METRICS_TOKEN" \
   http://127.0.0.1:8765/metrics
 make disk
 ```
 
 `/health` and `/version` are public liveness/metadata endpoints. `/metrics` is
-bearer-protected and Prometheus-compatible. `/system/disk` reports filesystem
-and Docker usage, is bearer-protected, and caches its Docker call for 60
-seconds. `make disk` reports filesystem,
+restricted to the `metrics` token and Prometheus-compatible. `/services`,
+`/system/disk`, and `/audit` are restricted to CLI/control-bot tokens.
+`/system/disk` reports filesystem and Docker usage, and caches its Docker call
+for 60 seconds. `make disk` reports filesystem,
 journal, Docker, and data-directory usage without deleting anything.
 
 Application logs are single-line JSON in the journal. Bound the journal on the
@@ -470,7 +471,7 @@ by `make up` or a stack restart.
 
 ### 6.8 Jobs
 
-`watsond` also owns a small job queue for research and build work: one SQLite
+`watsond` also owns a small job queue for research and future build work: one SQLite
 file (`WATSON_JOBS_DB_PATH`, default `${DATA_ROOT}/watsond/jobs.db`), written by
 the daemon and consumed by workers over the API. Workers never open the
 database directly.
@@ -487,17 +488,20 @@ watson job <id>
 
 | Token | Role | Can |
 |---|---|---|
-| `WATSON_CLI_TOKEN` | cli | enqueue, read, acknowledge |
-| `WATSON_TELEGRAM_TOKEN` | telegram | enqueue, read, acknowledge |
-| `WATSON_RESEARCH_TOKEN` | research bot | enqueue, read, acknowledge |
-| `WATSON_WORKER_TOKEN` | worker | claim, progress, result |
+| `WATSON_CLI_TOKEN` | cli | service status/actions, disk, audit, research jobs |
+| `WATSON_TELEGRAM_TOKEN` | control bot | service status/actions, disk, audit |
+| `WATSON_RESEARCH_TOKEN` | research bot | research-job enqueue/read/ack only |
+| `WATSON_WORKER_TOKEN` | research worker | claim/progress/result/requeue research jobs only |
+| `WATSON_METRICS_TOKEN` | Prometheus | `/metrics` only |
 
-A token used against the wrong endpoint returns 403. A job moves
+A valid token for another role returns 403; an unknown token returns 401. The
+queue schema can represent build jobs, but the API rejects them until a separate
+build worker and role are implemented. A job moves
 `queued → running → done|failed`. A job stuck in `running` for 30 minutes is
 returned to the queue by `requeue_stale()`.
 
-No worker consumes jobs yet, so anything queued now stays queued until the
-research worker is installed.
+The research worker consumes research jobs. Build jobs are not currently
+supported through the API.
 
 ### 6.9 Research worker
 

@@ -15,7 +15,7 @@ from .services import ComposeError, UnknownServiceError, change_service, list_se
 from .system import disk_snapshot
 
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 STARTED_AT = time.monotonic()
 TOKENS = (
     ("cli", "WATSON_CLI_TOKEN"),
@@ -24,7 +24,8 @@ TOKENS = (
     ("worker", "WATSON_WORKER_TOKEN"),
     ("metrics", "WATSON_METRICS_TOKEN"),
 )
-CLIENT_ROLES = ("cli", "telegram", "research")
+SERVICE_CONTROL_ROLES = ("cli", "telegram")
+JOB_CLIENT_ROLES = ("cli", "research")
 JOB_ROLES = ("research", "build")
 app = FastAPI(
     title="watsond",
@@ -66,6 +67,17 @@ def require_roles(*roles: str):
 
     def dependency(actor: str = Depends(require_token)) -> str:
         if actor not in roles:
+            try:
+                record(
+                    actor=actor,
+                    action="authorization_denied",
+                    service=None,
+                    success=False,
+                    detail=f"required role: {', '.join(roles)}",
+                )
+            except Exception:
+                # The request must fail closed even if audit storage is down.
+                pass
             raise HTTPException(
                 status_code=403,
                 detail=f"token role {actor} is not permitted for this endpoint",
@@ -104,7 +116,7 @@ def version() -> dict[str, object]:
 
 
 @app.get("/metrics")
-def metrics(_: str = Depends(require_token)) -> Response:
+def metrics(_: str = Depends(require_roles("metrics"))) -> Response:
     """Expose a small Prometheus-compatible metric set."""
 
     try:
@@ -132,7 +144,7 @@ def metrics(_: str = Depends(require_token)) -> Response:
 
 
 @app.get("/services")
-def services(_: str = Depends(require_token)) -> dict[str, object]:
+def services(_: str = Depends(require_roles(*SERVICE_CONTROL_ROLES))) -> dict[str, object]:
     """Show status for the fixed set of homelab stacks."""
 
     try:
@@ -145,7 +157,7 @@ def services(_: str = Depends(require_token)) -> dict[str, object]:
 def service_action(
     name: str,
     action: str,
-    actor: str = Depends(require_token),
+    actor: str = Depends(require_roles(*SERVICE_CONTROL_ROLES)),
     x_watson_confirm: str | None = Header(default=None),
 ) -> dict[str, str]:
     """Start, stop, or restart one allowlisted stack."""
@@ -178,7 +190,7 @@ def service_action(
 
 
 @app.get("/system/disk")
-def disk(_: str = Depends(require_token)) -> dict[str, object]:
+def disk(_: str = Depends(require_roles(*SERVICE_CONTROL_ROLES))) -> dict[str, object]:
     """Report filesystem and Docker disk usage."""
 
     return disk_snapshot()
@@ -187,13 +199,15 @@ def disk(_: str = Depends(require_token)) -> dict[str, object]:
 @app.post("/jobs")
 def create_job(
     payload: dict = Body(...),
-    actor: str = Depends(require_roles(*CLIENT_ROLES)),
+    actor: str = Depends(require_roles(*JOB_CLIENT_ROLES)),
 ) -> dict[str, object]:
     """Queue a research job and return its identifier."""
 
     role = str(payload.get("role", "research"))
     if role not in JOB_ROLES:
         raise HTTPException(status_code=400, detail=f"role must be one of: {', '.join(JOB_ROLES)}")
+    if role != "research":
+        raise HTTPException(status_code=403, detail="build jobs are not enabled yet")
     try:
         job = job_store.enqueue(
             role=role,
@@ -218,12 +232,13 @@ def create_job(
 def list_jobs(
     status: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    _: str = Depends(require_roles(*CLIENT_ROLES, "worker")),
+    actor: str = Depends(require_roles(*JOB_CLIENT_ROLES)),
 ) -> dict[str, object]:
     """List recent jobs, newest first."""
 
     try:
-        return {"jobs": job_store.list_jobs(limit=limit, status=status)}
+        role_filter = "research" if actor == "research" else None
+        return {"jobs": job_store.list_jobs(limit=limit, status=status, role=role_filter)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -231,10 +246,12 @@ def list_jobs(
 @app.get("/jobs/{job_id}")
 def job_detail(
     job_id: str,
-    _: str = Depends(require_roles(*CLIENT_ROLES, "worker")),
+    actor: str = Depends(require_roles(*JOB_CLIENT_ROLES)),
 ) -> dict[str, object]:
     job = job_store.get(job_id)
     if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    if actor == "research" and job["role"] != "research":
         raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
     return job
 
@@ -248,6 +265,8 @@ def claim_job(
     """Take the oldest queued job; ``job_id`` is advisory and may be ``next``."""
 
     del job_id  # the claim always takes the oldest queued job for this role
+    if role != "research":
+        raise HTTPException(status_code=403, detail="worker token may claim research jobs only")
     job = job_store.claim(role=role)
     if job is None:
         return Response(status_code=204)
@@ -260,7 +279,7 @@ def requeue_stale_jobs(
 ) -> dict[str, int]:
     """Return abandoned ``running`` jobs to the queue."""
 
-    return {"requeued": job_store.requeue_stale()}
+    return {"requeued": job_store.requeue_stale(role="research")}
 
 
 @app.post("/jobs/{job_id}/progress")
@@ -269,6 +288,11 @@ def job_progress(
     payload: dict = Body(...),
     _: str = Depends(require_roles("worker")),
 ) -> dict[str, object]:
+    existing = job_store.get(job_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    if existing["role"] != "research":
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
     job = job_store.set_progress(job_id, str(payload.get("detail", "")))
     if job is None:
         raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
@@ -283,6 +307,11 @@ def job_result(
     payload: dict = Body(...),
     _: str = Depends(require_roles("worker")),
 ) -> dict[str, object]:
+    existing = job_store.get(job_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    if existing["role"] != "research":
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
     try:
         job = job_store.finish(
             job_id,
@@ -302,19 +331,21 @@ def job_result(
 @app.post("/jobs/{job_id}/ack")
 def acknowledge_job(
     job_id: str,
-    _: str = Depends(require_roles(*CLIENT_ROLES)),
+    actor: str = Depends(require_roles(*JOB_CLIENT_ROLES)),
 ) -> dict[str, object]:
     """Mark a finished job as announced to its chat."""
 
     job = job_store.acknowledge(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
+    if actor == "research" and job["role"] != "research":
+        raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
     return job
 
 
 @app.get("/audit")
 def audit(
-    _: str = Depends(require_token),
+    _: str = Depends(require_roles(*SERVICE_CONTROL_ROLES)),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, object]:
     return {"events": recent(limit)}
