@@ -690,3 +690,19 @@ log limits apply when containers are next recreated. The new `/version` and
   (x.com/straytjacket).
 - Note: Homepage serves the stylesheet at `/api/config/custom.css`, not
   `/custom.css`; the page links the former.
+
+## Lifecycle fixes after the first reboot (2026-11-26)
+
+- The first reboot failed with `missing key: BOOT_MODE`: `/usr/local/bin/221b`
+  was a copy installed before `deploy/autostart.conf` was renamed to
+  `deploy/config.conf`. The unit now runs `/srv/221B/bin/221b` directly and
+  `install-units` creates a symlink instead of copying.
+- `221b up` now always starts the control plane; `AUTOSTART_CONTROL_PLANE` is a
+  boot-only policy. `up` and `boot` share `up_stacks()` so the stack logic has
+  one implementation.
+- Added `221b config init`; `install-units` calls it, and the host file now
+  exists at `~/.config/221b/config.conf`.
+- `tailscale_address` tolerates a missing `tailscale0`, so `221b status` reports
+  the state instead of exiting silently under `pipefail`.
+- Verified: `221b up` reports 6/6 stacks, control up, 9/9 health; shell suite
+  passes with new assertions for control-plane start and config init.

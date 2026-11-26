@@ -111,6 +111,7 @@ printf 'BOOT_MODE=script\nAUTOSTART_CONTROL_PLANE=off\nAUTOSTART_STACKS=off\n' \
 DRY_RUN=1
 up_output="$(cmd_up memos 2>&1)"
 expect_contains "$up_output" "docker compose" "dry-run prints compose for up"
+expect_contains "$up_output" "systemctl start watsond" "dry-run up starts the control plane"
 expect_contains "$up_output" "core/memos" "dry-run targets the requested stack"
 if [[ "$up_output" == *"kavita"* ]]; then fail "dry-run up <stack> stays scoped"; else pass "dry-run up <stack> stays scoped"; fi
 
@@ -137,6 +138,18 @@ if (cmd_firewall nonsense) >/dev/null 2>&1; then
 else
   pass "unknown firewall action rejected"
 fi
+
+# ── config init ───────────────────────────────────────────────────────────────
+
+rm -f "$XDG_CONFIG_HOME/221b/config.conf"
+init_output="$(cmd_config init 2>&1)"
+if [[ -f "$XDG_CONFIG_HOME/221b/config.conf" ]]; then
+  pass "config init creates the host file"
+else
+  fail "config init creates the host file"
+fi
+expect_contains "$(cat "$XDG_CONFIG_HOME/221b/config.conf")" "BOOT_MODE=script" "config init copies the defaults"
+expect_contains "$(cmd_config init 2>&1)" "already exists" "config init is idempotent"
 
 # ── config set ────────────────────────────────────────────────────────────────
 cmd_config set RESTART_POLICY=on-failure:3 >/dev/null 2>&1

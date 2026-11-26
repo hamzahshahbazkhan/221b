@@ -9,7 +9,7 @@ ConditionPathExists=/srv/221B/bin/221b
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/srv/221B
-ExecStart=/usr/local/bin/221b boot
+ExecStart=/srv/221B/bin/221b boot
 TimeoutStartSec=0
 Environment=HOME=/root
 # A failed boot must be visible, not silent.

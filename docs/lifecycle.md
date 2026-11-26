@@ -37,6 +37,10 @@ HOMELAB_<KEY>                  environment override for one run
 
 `221b config` prints every value **and the file it came from**.
 
+`221b config init` creates `~/.config/221b/config.conf` from the repository
+defaults and refuses to overwrite an existing file. `221b install-units` runs it
+automatically, so a host always has its own copy to edit.
+
 ### Keys
 
 | Key | Default | Values | Meaning |
@@ -83,6 +87,10 @@ One enabled unit:
 `tailscaled`, `watsond`, `watsonbot`, `researchbot`, `research-worker` are
 disabled. Nothing but `221b.service` runs at boot, so configuration and systemd
 cannot disagree.
+
+The unit executes `/srv/221B/bin/221b boot` directly and
+`/usr/local/bin/221b` is a symlink to the same file, so a repository update can
+never leave boot running an old copy.
 
 ### `systemd`
 
@@ -133,8 +141,9 @@ read-only commands. `221b help <command>` explains each one.
 ### `up`
 
 Waits for the Tailscale address, ensures the Docker network, starts the
-requested stacks, starts the control plane if configured or already running,
-then prints `status`. Idempotent: already-running stacks are left alone.
+requested stacks, **always starts the control plane**, then prints `status`.
+`AUTOSTART_CONTROL_PLANE` governs `221b boot` only — typing `up` is an explicit
+request for the whole host. Idempotent: running stacks are left alone.
 `--force` recreates containers, which is how a `RESTART_POLICY` change is
 applied:
 
