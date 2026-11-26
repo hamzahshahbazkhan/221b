@@ -1,43 +1,34 @@
 # systemd services
 
-The repository owns these units:
+Use `221b` for host lifecycle and unit installation. It delegates unit
+operations to systemd. `watsond`, Telegram bots, and the research worker use the
+existing `dpr` account and `/srv/221B/.env`; no extra service account, key, or
+environment-file generator is required.
 
-- `221b.service` starts every stack in `deploy/manifest.yaml` at boot.
-- `watsond.service` runs the authenticated FastAPI control daemon on
-  `127.0.0.1:8765`.
-- `watsonbot.service` runs the single Telegram bot and depends on `watsond`.
-- `researchbot.service` and `alertsbot.service` run their distinct Telegram bots.
-- `research-worker.service` processes research jobs.
-
-`watsond.service` remains on the trusted `dpr` account because it invokes Docker
-Compose and reads the root-equivalent repository `.env`. The three bots use
-separate systemd `DynamicUser` identities and scoped `/etc/221b/*.env` files.
-The research worker runs as the unprivileged `watsonagent` account, without
-Docker access, and uses a dedicated site clone and repository-scoped deploy key.
-Follow [the canonical guide's isolation runbook](../../docs/guide.md#691-install-the-isolated-research-worker)
-before installing or upgrading `watsonbot`, `researchbot`, `alertsbot`, or the
-research worker. Those units must not be installed with the repository-wide
-`.env` file.
+`alertsbot.service` is installed with the other units but remains independently
+enabled; it requires a Viewer-scoped `GRAFANA_API_TOKEN` and does not use the
+Grafana administrator password.
 
 ## Install
 
 From `/srv/221B`:
 
 ```bash
-sudo install -m 644 deploy/systemd/221b.service /etc/systemd/system/221b.service
-sudo install -m 644 deploy/systemd/watsond.service /etc/systemd/system/watsond.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now 221b.service
-sudo systemctl enable --now watsond.service
+sudo 221b install-units
+sudo 221b config apply
+sudo 221b up
+sudo systemctl enable --now alertsbot.service
 ```
 
-Install the four isolated bot/worker units only by following the guide's
-runbook linked above.
+`221b install-units` installs the checked-in units and reloads systemd.
+`221b config apply` reconciles the configured boot mode. `221b up` starts the
+stacks and control plane. The alerts bot is separate from that lifecycle.
 
 ## Verify
 
 ```bash
-systemctl --no-pager --full status 221b.service watsond.service
+systemctl --no-pager --full status 221b.service watsond.service \
+  watsonbot.service researchbot.service research-worker.service alertsbot.service
 curl -fsS http://127.0.0.1:8765/health
 journalctl -u watsond.service -n 50 --no-pager
 make doctor
@@ -47,12 +38,13 @@ make health
 After pulling code changes:
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl restart watsond.service
+sudo 221b install-units
+sudo 221b config apply
+sudo systemctl restart watsond.service research-worker.service
 ```
 
-`systemctl enable --now` does not restart an already-active unit. Use
-`restart` when deploying new code.
+`221b` installs and reconciles units. Restart only services whose code changed;
+the host CLI does not currently provide a targeted service-restart command.
 
 ## Log retention
 

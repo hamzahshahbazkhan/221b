@@ -6,10 +6,11 @@ Requires=watsond.service
 
 [Service]
 Type=simple
-DynamicUser=yes
+User=dpr
+Group=users
 UMask=0077
 WorkingDirectory=/srv/221B
-EnvironmentFile=/etc/221b/watsonbot.env
+EnvironmentFile=/srv/221B/.env
 ExecStart=/srv/221B/.venv/bin/python -m control.watsonbot.bot
 Restart=always
 RestartSec=10s

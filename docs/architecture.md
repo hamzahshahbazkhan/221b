@@ -732,11 +732,10 @@ This is why the backup gate exists.
 | Grafana service-account token | Alerts bot | Read active Grafana alerts only |
 | Build/app tokens | Future | Not issued until those components exist |
 
-- Tokens are random and distinct. The repository now contains a renderer for
-  separate mode-600 bot/worker environment files; its units use transient bot
-  identities and `watsonagent` for the worker. This migration still needs root
-  installation and live verification. The trusted `watsond` daemon remains on
-  `dpr` with Docker access and the repository `.env` because it runs Compose.
+- Tokens are random and distinct. The current units continue to run as `dpr`
+  and load `.env`; the control plane is trusted with Docker access because it
+  runs Compose. Bots retain their route-scoped API tokens. The alerts bot uses
+  only its Viewer-scoped Grafana service-account token, never the admin password.
 - Never reuse the Immich DB password as an API token.
 - Remove migration fallbacks after all clients move; the old shared token is
   rejected by current code.

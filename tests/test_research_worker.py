@@ -159,20 +159,22 @@ class ResearchWorkerGitTests(unittest.TestCase):
         with patch.dict(
             "os.environ",
             {
-                "HOME": "/home/watsonagent",
+                "HOME": "/home/dpr",
                 "PATH": "/usr/bin",
                 "WATSON_WORKER_TOKEN": "must-not-reach-agent",
                 "GIT_SSH_COMMAND": "must-not-reach-agent",
                 "TELEGRAM_BOT_TOKEN": "must-not-reach-agent",
+                "TAVILY_API_KEY": "search-provider-key",
             },
             clear=True,
         ):
             env = worker.agent_environment(self.worktrees / "job")
-        self.assertEqual(env["HOME"], "/home/watsonagent")
+        self.assertEqual(env["HOME"], "/home/dpr")
         self.assertEqual(env["PWD"], str(self.worktrees / "job"))
         self.assertNotIn("WATSON_WORKER_TOKEN", env)
         self.assertNotIn("GIT_SSH_COMMAND", env)
         self.assertNotIn("TELEGRAM_BOT_TOKEN", env)
+        self.assertEqual(env["TAVILY_API_KEY"], "search-provider-key")
 
 
 if __name__ == "__main__":

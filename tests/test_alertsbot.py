@@ -1,5 +1,6 @@
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from control.alertsbot.bot import COMMANDS, HANDLERS, _headers, format_alerts
@@ -58,6 +59,13 @@ class AuthTests(unittest.TestCase):
         with patch.dict(os.environ, {"GRAFANA_API_TOKEN": ""}):
             with self.assertRaises(RuntimeError):
                 _headers()
+
+    def test_service_unit_does_not_pass_admin_password_to_bot(self):
+        unit = (
+            Path(__file__).resolve().parents[1]
+            / "deploy/systemd/alertsbot.service"
+        ).read_text()
+        self.assertIn("UnsetEnvironment=GRAFANA_ADMIN_PASSWORD", unit)
 
 
 if __name__ == "__main__":

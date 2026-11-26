@@ -77,6 +77,7 @@ def agent_environment(repo: Path) -> dict[str, str]:
         "XDG_CONFIG_HOME",
         "XDG_DATA_HOME",
         "XDG_CACHE_HOME",
+        "TAVILY_API_KEY",
     }
     environment = {key: os.environ[key] for key in allowed if os.environ.get(key)}
     environment["PATH"] = environment.get("PATH", "/usr/bin:/bin")
