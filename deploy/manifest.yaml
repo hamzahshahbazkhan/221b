@@ -1,15 +1,11 @@
-# Single source of truth for 221B stacks and apps.
+# Single source of truth for 221B stacks.
 #
 # Paths are relative to the repository root. Runtime paths use environment
 # variables from .env. Never put secrets, internal IPs, or private hostnames
 # in this file.
 
-version: 1
-host: 221B
-
 stacks:
   nextcloud:
-    kind: compose
     path: core/nextcloud/docker-compose.yml
     ports: [8080]
     health:
@@ -21,7 +17,6 @@ stacks:
     public: false
 
   immich:
-    kind: compose
     path: core/immich/docker-compose.yml
     ports: [2283]
     health:
@@ -33,7 +28,6 @@ stacks:
     public: false
 
   memos:
-    kind: compose
     path: core/memos/docker-compose.yml
     ports: [5230]
     health:
@@ -44,7 +38,6 @@ stacks:
     public: false
 
   kavita:
-    kind: compose
     path: modules/kavita/docker-compose.yml
     ports: [5001]
     health:
@@ -55,7 +48,6 @@ stacks:
     public: false
 
   local_ai:
-    kind: compose
     path: modules/local_ai/docker-compose.yml
     ports: [11434, 11435]
     health:
@@ -68,7 +60,6 @@ stacks:
     public: false
 
   monitoring:
-    kind: compose
     path: modules/monitoring/docker-compose.yml
     ports: [9090, 8081, 3000, 3002]
     health:
@@ -80,5 +71,3 @@ stacks:
       - ${DATA_ROOT}/monitoring/grafana
     backup: true
     public: false
-
-apps: {}

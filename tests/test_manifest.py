@@ -34,9 +34,30 @@ class ManifestTests(unittest.TestCase):
     def test_rejects_empty_stack_list(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "manifest.yaml"
-            target.write_text("version: 1\nstacks: {}\n", encoding="utf-8")
+            target.write_text("stacks: {}\n", encoding="utf-8")
             with self.assertRaises(manifest.ManifestError):
                 manifest.load_manifest(target)
+
+    def test_validate_rejects_missing_compose_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "manifest.yaml"
+            target.write_text(
+                "stacks:\n  bad:\n    path: core/missing/docker-compose.yml\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(manifest.ManifestError):
+                manifest.validate_manifest(target)
+
+    def test_validate_rejects_invalid_health_shape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "manifest.yaml"
+            target.write_text(
+                "stacks:\n  bad:\n    path: core/memos/docker-compose.yml\n"
+                "    health: not-a-list\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(manifest.ManifestError):
+                manifest.validate_manifest(target)
 
 
 if __name__ == "__main__":

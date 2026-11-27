@@ -59,6 +59,23 @@ def load_manifest(path: Path | None = None) -> dict[str, Any]:
     return raw
 
 
+def validate_manifest(path: Path | None = None) -> dict[str, Any]:
+    """Validate the manifest and the Compose files it references."""
+
+    manifest = load_manifest(path)
+    for name, entry in manifest["stacks"].items():
+        compose_file = (ROOT / entry["path"]).resolve()
+        if not compose_file.is_file():
+            relative = compose_file.relative_to(ROOT)
+            raise ManifestError(f"stack {name!r} points to missing file: {relative}")
+        if not isinstance(entry.get("ports", []), list):
+            raise ManifestError(f"stack {name!r} ports must be a list")
+        health = entry.get("health", [])
+        if health and not isinstance(health, list):
+            raise ManifestError(f"stack {name!r} health must be a list")
+    return manifest
+
+
 def stack_entries(path: Path | None = None) -> dict[str, dict[str, Any]]:
     """Return the validated stack mapping."""
 

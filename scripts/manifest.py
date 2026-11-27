@@ -14,8 +14,8 @@ sys.path.insert(0, str(REPO_ROOT))
 from control.watsond.app.manifest import (  # noqa: E402
     ROOT,
     ManifestError,
-    load_manifest,
     stack_paths,
+    validate_manifest,
 )
 
 
@@ -39,19 +39,8 @@ def command_names() -> int:
 
 
 def command_validate() -> int:
-    manifest = load_manifest()
-    paths = stack_paths()
-    for name, path in paths.items():
-        relative = _relative(path)
-        if not path.is_file():
-            raise ManifestError(f"stack {name!r} points to missing file: {relative}")
-        entry = manifest["stacks"][name]
-        if not isinstance(entry.get("ports", []), list):
-            raise ManifestError(f"stack {name!r} ports must be a list")
-        health = entry.get("health", [])
-        if health and not isinstance(health, list):
-            raise ManifestError(f"stack {name!r} health must be a list")
-    print(f"manifest: {len(paths)} stacks valid")
+    manifest = validate_manifest()
+    print(f"manifest: {len(manifest['stacks'])} stacks valid")
     return 0
 
 
