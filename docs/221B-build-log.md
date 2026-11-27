@@ -26,19 +26,24 @@ variables, and tested recovery steps—not from memory or undocumented commands.
 
 ## Current state
 
-The running Compose stacks are Nextcloud, Immich, Memos, Kavita, and Ollama
-with Open WebUI under `modules/local_ai`.
+The running Compose stacks are Nextcloud, Immich, Memos, Kavita, Ollama with
+Open WebUI, and the monitoring stack (Prometheus, Grafana, Homepage, blackbox,
+cAdvisor, and node-exporter).
 
 Watson currently consists of:
 
 - `watsond`: FastAPI control daemon on `127.0.0.1:8765`.
 - `watson`: command-line client.
-- `watsonbot`: one Telegram control bot.
-- SQLite audit log at the configured `WATSON_DB_PATH`.
-- systemd units for `watsond` and `watsonbot`.
+- `watsonbot`: Telegram control bot.
+- `researchbot`: Telegram research-job bot.
+- `alertsbot`: read-only Grafana alert bot.
+- `research-worker`: OpenCode research worker with per-job Git worktrees.
+- SQLite audit and job databases under the configured data paths.
+- systemd units for the daemon, bots, and worker.
 
-The bot can check health, list stacks, restart an allowlisted stack, and read
-the audit log. It cannot execute arbitrary shell commands.
+The control bot can check health, list stacks, restart an allowlisted stack,
+show disk usage, and read the audit log. It cannot execute arbitrary shell
+commands. Backup and restore are still deferred.
 
 ## Timeline and lessons
 
@@ -746,5 +751,40 @@ log limits apply when containers are next recreated. The new `/version` and
   1 failed: SSH is closed in the Tailscale firewall zone. No firewall change
   was made. Live units remain on the existing `dpr` / `.env` setup; no host
   migration, account creation, or deploy-key setup was performed.
-- Previously exposed credentials still need rotation from the operator's
-  password manager; no replacement value was requested, generated, or shared.
+- Credential rotation was handled separately as Phase 1A; no replacement value
+  was requested, generated, or recorded here.
+
+## Deployment and research verification (2026-11-27)
+
+- Restarted `research-worker` and `alertsbot`; installed unit fragments match the
+  tracked units, and both services are active with `User=dpr`.
+- `e68df3c5` (`why is rath tilted`, a prompt typo) finished `done` after the
+  420-second timeout; the validator passed and the worker published commit
+  `13b0d5a`.
+- `f7be1292` (`why is earth tilted`) finished `done` in about two minutes and
+  published commit `b8e6cb7`.
+- Both published URLs returned HTTP 200.
+- Both job worktrees were removed; the research base checkout was clean.
+- Each commit contains only the article, metadata, and generated indexes.
+- No new worker traceback after the restart; health 9/9 and doctor 41/0.
+- The first job's timeout and the “rath” typo remain content/reliability notes,
+  not deployment failures.
+
+## Phase 2 maintenance cleanup (2026-11-27)
+
+- Removed a duplicate job-queue test, unused `jobs.init()`, and unused manifest
+  fields (`host`, `version`, empty `apps`, repeated `kind`).
+- Removed the unused `CLOUDFLARE_TUNNEL_TOKEN` example until public-edge work
+  begins.
+- Consolidated manifest validation in `control/watsond/app/manifest.py`; the CLI
+  wrapper now calls the same validator.
+- Fixed SQLite connection lifecycle in the job store. The test suite passes with
+  `ResourceWarning` treated as an error.
+- Added `tests/test_221b.sh` to CI so lifecycle CLI tests run alongside Python
+  tests.
+- Reconciled README, architecture, guide, lifecycle, and component READMEs with
+  the live monitoring and research setup.
+- Verified: 110 Python tests pass, `make validate` passes, `make doctor` reports
+  41 passed/0 failed/0 warnings, and `make health` reports 9/9.
+- Live note: `watsond` still needs a restart to load the Phase 2 Python changes;
+  no live data, credentials, backup configuration, or service ownership changed.

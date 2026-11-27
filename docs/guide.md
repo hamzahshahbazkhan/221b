@@ -1,7 +1,7 @@
 # 221B Homelab — Build & Operations Guide
 
 **Status:** canonical guide — current v1 plus the target end-to-end build  
-**Last updated:** 2026-11-26
+**Last updated:** 2026-11-27
 **Replaces:** the legacy `homelab-guide.html` and `docs/221B-guide.html`  
 **Companion:** [Architecture](architecture.md) · [Lifecycle](lifecycle.md) · [Build Log](221B-build-log.md)
 
@@ -225,13 +225,9 @@ curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
 ### 6.2 Install systemd units
 
 ```bash
-sudo install -m 644 deploy/systemd/221b.service /etc/systemd/system/221b.service
-sudo install -m 644 deploy/systemd/watsond.service /etc/systemd/system/watsond.service
-sudo install -m 644 deploy/systemd/watsonbot.service /etc/systemd/system/watsonbot.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now 221b.service
-sudo systemctl enable --now watsond.service
-sudo systemctl enable --now watsonbot.service
+./bin/221b install-units
+./bin/221b config apply
+sudo systemctl restart watsond.service watsonbot.service
 ```
 
 Verify:
@@ -430,9 +426,7 @@ The observability endpoints and JSON log config take effect after the updated
 unit is installed and restarted:
 
 ```bash
-sudo install -m 644 deploy/systemd/watsond.service \
-  /etc/systemd/system/watsond.service
-sudo systemctl daemon-reload
+./bin/221b install-units
 sudo systemctl restart watsond.service
 ```
 
@@ -899,8 +893,8 @@ chat that has started it, so send `/start` to `@alert_watson_bot` once.
 The same bot also runs as a small read-only service, so the menu is useful:
 
 ```bash
-sudo install -m 644 deploy/systemd/alertsbot.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now alertsbot
+./bin/221b install-units
+sudo systemctl enable --now alertsbot
 ```
 
 | Command | Returns |
@@ -1186,19 +1180,20 @@ tailscale serve status
 | Core stacks | ✅ Running and verified |
 | Watson v1 | ✅ Running; control, audit, CLI, Telegram, Serve |
 | Watson safety v2 | ✅ Live; two-step stop not yet exercised from a phone |
-| Repo reproducibility | ✅ All five Compose stacks tracked |
-| Documentation | ✅ This guide and architecture are the new canon |
+| Research pipeline | ✅ Live: queue, Telegram bot, OpenCode worker, validation, publish |
+| Repo reproducibility | ✅ All six Compose stacks tracked |
+| Documentation | ✅ This guide and architecture are the maintained canon |
 | Manifest and bootstrap | ✅ Manifest-driven Makefile, preflight, health checks |
-| Tests and CI | ✅ 20 tests; GitHub Actions workflow added, first remote run pending |
+| Tests and CI | ✅ 110 Python tests plus lifecycle tests; CI includes both |
 | Observability | ✅ Live: JSON logs, metrics, `/version`, disk report |
-| Journal retention | ✅ 489 MB after drop-in and vacuum |
+| Journal retention | ✅ 487 MB after drop-in and vacuum |
 | CLI | ✅ Single-file client; copy to `~/.local/bin/watson` |
 | App platform | 💡 Not started |
-| Homepage | 💡 Not started |
+| Homepage | ✅ Live as part of the monitoring stack |
 | AI assistant + knowledge base | 💡 Not started |
 | Voice | 💡 Later |
-| Monitoring | 💡 Not started |
-| Backup/restore | 💡 Deferred to the end |
+| Monitoring | ✅ Live: Prometheus, Grafana, Homepage, blackbox, cAdvisor |
+| Backup/restore | 💡 Deferred; public edge remains blocked |
 | Public edge | 💡 After backup/restore |
 
 ### Immediate order
@@ -1208,11 +1203,13 @@ tailscale serve status
 3. **H2** — ✅ manifest, Makefile, systemd, bootstrap, preflight.
 4. **H3** — ✅ commit in digestible chunks and reconcile docs.
 5. **H4** — ✅ Watson safety code and tests; live.
-6. **H5** — ✅ CI workflow added; first remote run pending.
-7. **H6** — ✅ observability live; journal capped at 489 MB.
+6. **H5** — ✅ CI workflow, Python tests, and lifecycle tests.
+7. **H6** — ✅ observability live; journal capped below 500 MB.
 8. **H7** — ✅ CLI packaged as `watson`.
-9. **H8–H11** — monitoring, alerts, app platform, hello-world, first real app.
-10. **H12–H18** — OpenCode, jobs, AI, backup, public edge, final audit.
+9. **H8–H9** — ✅ monitoring and alerts live.
+10. **H10–H11** — app platform, hello-world, first real app.
+11. **H12–H13** — ✅ research worker and job queue live.
+12. **H14–H19** — local AI hardening, backup, public edge, assistant, voice, final audit.
 
 ---
 

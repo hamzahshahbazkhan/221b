@@ -1,7 +1,7 @@
 # 221B Homelab — Architecture
 
 **Status:** living design document — current implementation plus target design  
-**Last updated:** 2026-11-26
+**Last updated:** 2026-11-27
 **Audience:** future me, collaborators, and reviewers  
 **Related:** [README](../README.md) · [Build & Operations Guide](guide.md) · [Build Log](221B-build-log.md)
 
@@ -181,7 +181,7 @@ flowchart TB
 
 ---
 
-## 5. Current implementation (verified 2026-10-27)
+## 5. Current implementation (verified 2026-11-27)
 
 ### Host
 
@@ -206,30 +206,39 @@ flowchart TB
 | Kavita | 5001 | Tailscale IP | `/srv/221B-data/kavita` |
 | Ollama | 11434 | Tailscale IP | `/srv/221B-data/ollama` |
 | Open WebUI | 11435 | Tailscale IP | `/srv/221B-data/openwebui` |
+| Monitoring | 9090, 8081, 3000, 3002 | localhost / Tailscale IP | `/srv/221B-data/monitoring` |
 
-All core HTTP checks currently return 200. Nextcloud cron runs every five minutes. Ollama has `qwen2.5:3b`. Open WebUI signup is disabled.
+All six stack health groups currently return 200. Nextcloud cron runs every five
+minutes. Ollama has `qwen2.5:3b`. Open WebUI signup is disabled.
 
 ### Watson v1
 
 | Component | Status |
 |---|---|
 | `watsond` | FastAPI, `127.0.0.1:8765`, systemd enabled |
-| `watson` CLI | Health, services, start/stop/restart, audit |
+| `watson` CLI | Health, services, start/stop/restart, disk, audit, jobs |
 | `watsonbot` | Telegram control bot, user allowlist, systemd enabled |
-| Audit | SQLite WAL, actors `cli`, `telegram`; legacy `api` retired |
-| Tokens | Separate CLI and Telegram client tokens; old shared token is rejected |
+| `researchbot` | Telegram research jobs and results, systemd enabled |
+| `alertsbot` | Read-only Grafana alert bot, systemd enabled |
+| `research-worker` | OpenCode job worker with per-job Git worktrees, systemd enabled |
+| Audit | SQLite WAL; `cli`, `telegram`, and research actions are recorded |
+| Jobs | SQLite queue behind the authenticated watsond API |
+| Tokens | Separate CLI, Telegram, research, worker, and metrics tokens |
 | Remote access | Tailscale Serve HTTPS works; `/health` returns 200 |
-| Tests | 20 passing |
+| Tests | 110 passing |
 | Boot | `221b.service` starts Compose stacks after Tailscale and Docker |
 
 ### Known current gaps
 
-- The journald retention template is checked in but not installed on the live
-  host; the journal is currently about 3.9 GB.
+- Backup destination is deferred; no backup currently exists. Public edge and
+  destructive data work stay blocked until a restore drill passes.
+- The Telegram two-step stop has not yet been exercised end to end from a phone.
+- The research worker is a single process. One shallow job hit the 420-second
+  agent timeout and still published after validation; timeout behavior needs a
+  deliberate policy.
+- Makefile and `221b` both expose host lifecycle operations. Consolidating them
+  is the next maintenance task.
 - Compose log bounds take effect only when containers are recreated.
-- The v2 Watson safety and observability code is live, but the Telegram
-  two-step stop has not yet been exercised end to end from a phone.
-- Backup destination is deferred, so data loss remains an accepted risk.
 
 The detailed gap list and chunk plan live in the architecture roadmap below and in the companion [guide](guide.md).
 
@@ -439,20 +448,21 @@ Planned data root:
 | Bot | Purpose | Can control Docker? | Status |
 |---|---|---|---|
 | Watson Control | Health, services, start/stop/restart, audit | Yes, allowlisted only | Current |
-| Watson Alerts | Receive monitoring/backup alerts, mute | No | Planned |
+| Watson Alerts | Read Grafana alerts | No | Current |
 | Watson Assistant | Chat, RAG, voice notes | No | Planned |
-| Watson Research | Enqueue research jobs, read results | No | Later |
+| Watson Research | Enqueue research jobs, read results | No | Current |
 | Watson Build | Enqueue build jobs, show diff/tests | No, deploy only after human approval | Later |
 
 Isolation rules:
 
 - Separate BotFather token per role.
 - Separate systemd unit per bot.
-- Separate OS user where practical.
-- Separate environment file with only that bot's secrets.
 - Allowlisted Telegram user IDs (and chat IDs for groups).
 - Rate limiting and unauthorized-attempt logging.
-- No bot shares the Compose `.env`.
+- Current units share the repository `.env`; separate per-service environment
+  files and OS users are not implemented. The research worker runs as `dpr`.
+- A future hardening pass may introduce separate service identities and
+  environment files if the operational benefit justifies the added setup.
 
 ### 7.7 App platform
 
@@ -573,7 +583,8 @@ Assistant API ┘
   using a dedicated `metrics` token. It runs on the host network because
   watsond listens only on loopback, and binds `127.0.0.1:9090`.
 - Grafana runs on the host network bound to `${TAILSCALE_IP}:3000`, with admin
-  login only. Two provisioned dashboards: host overview and service uptime.
+  login only. Three provisioned dashboards: host overview, service status, and
+  service uptime.
 - Alert rules live in Grafana, not Prometheus, and deliver to a send-only
   Telegram bot (`@alert_watson_bot`). No Alertmanager and no Uptime Kuma.
 - Alerts: endpoint down, scrape target down, watsond down, disk below 10% and
@@ -639,12 +650,17 @@ Release model:
 
 ### 7.14 Coding plane and worktrees
 
-- `watsonagent` is a separate unprivileged user.
-- It has no Docker socket and no sudo.
-- It works in `/srv/221B-worktrees/<project>/<job>` or `~/Projects` worktrees.
-- OpenCode produces a diff and test output; a human reviews.
+- The current research worker runs as `dpr` and uses the existing OpenCode
+  login and research repository.
+- `watsonagent` is an available unprivileged Linux account for future coding
+  work, but it is not used by the current worker.
+- The worker creates a worktree under
+  `${DATA_ROOT}/research/worktrees/<job-id>` for each research job.
+- OpenCode writes only under `content/`; the worker stages only the validated
+  article, metadata, and generated indexes.
 - No auto-merge, no auto-deploy.
-- Later, the build worker creates the worktree, runs tests, and records the diff.
+- Later, a build worker can adopt the same worktree pattern after the job path
+  and backup/recovery requirements are settled.
 
 ---
 
@@ -913,15 +929,15 @@ Rules:
 | H2 | ✅ Manifest + Makefile + systemd: `deploy/manifest.yaml`, `221b.service`, bootstrap, preflight, restart-all, doctor | One source of truth |
 | H3 | ✅ Commit outstanding work and reconcile docs/build log | Clean tree, executable docs |
 | H4 | ✅ Watson safety: timeouts, two-step stop, token validation, remove fallback, audit perms, disable docs | Safe daily operation |
-| H5 | ✅ Tests + CI: 20 unit tests and GitHub Actions compose/manifest validation | Public repo credibility |
-| H6 | ✅ Watson observability code + templates; reinstall/restart and journald install pending | See failures |
+| H5 | ✅ Tests + CI: Python tests, lifecycle tests, and compose/manifest validation | Public repo credibility |
+| H6 | ✅ Watson observability, JSON logs, metrics, and journald retention | See failures |
 | H7 | ✅ Single-file CLI; no package install | Use from other machines |
-| H8 | Monitoring stack | Host visibility |
-| H9 | Alerts | Phone notifications |
-| H10 | App platform, homepage, and hello-world app | Repeatable app deployment and one dashboard |
+| H8 | ✅ Monitoring stack | Host visibility |
+| H9 | ✅ Alerts | Phone notifications |
+| H10 | App platform and hello-world app; Homepage is live in monitoring | Repeatable app deployment |
 | H11 | First real app (cube timer or quick dump) | Learning + a working reference |
-| H12 | OpenCode worktree workflow | Isolated coding |
-| H13 | Job queue + Deep Dives | Research/build jobs |
+| H12 | ✅ OpenCode worktree research workflow | Isolated research work |
+| H13 | ✅ Research job queue and worker | Research/build jobs |
 | H14 | Local AI hardening | Reliable AI |
 | H15 | Backup + restore (last, as chosen) | Data recovery |
 | H16 | Public edge (after H15) | Deliberate public access |

@@ -4,7 +4,7 @@ A private, reproducible, single-node homelab that is operated from a phone or a 
 
 221B is built around **Docker Compose**, **Tailscale**, **FastAPI**, **SQLite**, and **local AI**. It is also a learning platform: the interesting part is not how many containers it runs, but the architecture, boundaries, and recovery path.
 
-> **Status:** working v1. Core services, Watson control plane, and private remote access are running. The public repository baseline and manifest-driven bootstrap are complete. App platform, homepage, monitoring, backups, public edge, AI assistant, and voice are planned chunks. See the [roadmap](#roadmap).
+> **Status:** working private homelab. Core services, monitoring and alerts, the Watson control plane, Telegram bots, and the research pipeline are running. The public repository baseline and manifest-driven bootstrap are complete. App platform, backup/restore, public edge, AI assistant, and voice remain future work. See the [roadmap](#roadmap).
 
 ---
 
@@ -99,7 +99,8 @@ The full design — trust boundaries, ports, data paths, token scopes, failure m
 | Ollama + Open WebUI  | Tailscale                   | Local LLM and chat UI       |
 | Monitoring           | localhost / Tailscale       | Prometheus, Grafana, Homepage, blackbox |
 | watsond + watson CLI | localhost / Tailscale Serve | Allowlisted service control |
-| watsonbot            | Telegram                    | Private control bot         |
+| Telegram bots        | Telegram                    | Control, research, and alert bots |
+| Research worker      | localhost                   | OpenCode articles, validation, Git publish |
 | 221b.service         | systemd                     | Boot orchestration          |
 
 Private access is Tailscale-only. `watsond` stays on `127.0.0.1:8765`; remote CLI access goes through Tailscale Serve. Tailscale Funnel is never used.
@@ -152,14 +153,18 @@ Runtime paths:
 ```bash
 git clone <REPO_URL> /srv/221B
 cd /srv/221B
-make bootstrap   # creates .env, data dirs, network, venv, dependencies
+./bin/221b setup   # creates .env, data dirs, network, venv, dependencies
 # edit .env with Tailscale IP, data root, passwords, and tokens
-make doctor
+./bin/221b doctor
 make validate
-make up
-make ps
-make health
+./bin/221b install-units
+./bin/221b config apply
+./bin/221b up
+./bin/221b status
 ```
+
+`221b` is the host lifecycle entry point. The Makefile remains available for
+validation, tests, and compatibility commands.
 
 Verify with the checks in the [Build & Operations Guide](docs/guide.md).
 
@@ -204,16 +209,17 @@ Never commit `.env`, tokens, private keys, or real internal hostnames.
 | H2      | ✅ Manifest, Makefile, systemd, bootstrap, preflight                               |
 | H3      | ✅ Commit outstanding work; reconcile docs and build log                           |
 | H4      | ✅ Watson safety: timeouts, confirmed stops, strict tokens, no OpenAPI             |
-| H5      | ✅ Tests and CI: 20 tests plus manifest and Compose validation                     |
+| H5      | ✅ Tests and CI: 110 tests, lifecycle tests, manifest and Compose validation       |
 | H6      | ✅ Observability: JSON logs, metrics, `/version`, disk report, retention           |
 | H7      | ✅ Single-file `watson` client; no package install                                 |
-| H8–H11  | Monitoring, alerts, app platform, homepage, hello-world app, first real app        |
-| H12–H14 | OpenCode worktrees, job queue, Deep Dives                                          |
-| H15     | Local AI hardening                                                                 |
-| H16     | Backup and restore (deferred by choice)                                            |
-| H17     | Public edge (only after restore passes)                                            |
-| H18     | Assistant bot, knowledge base, voice                                               |
-| H19     | polish and final audit                                                             |
+| H8–H9   | ✅ Monitoring and alerts live                                                      |
+| H10–H11 | App platform and first real app: not started; Homepage is live in monitoring       |
+| H12–H13 | ✅ OpenCode research worker and job queue live                                     |
+| H14     | Local AI hardening                                                                 |
+| H15     | Backup and restore (deferred by choice)                                            |
+| H16     | Public edge (only after restore passes)                                            |
+| H17     | Assistant bot, knowledge base, voice                                               |
+| H18     | Final polish and audit                                                             |
 
 ---
 

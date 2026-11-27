@@ -18,11 +18,15 @@ Then, in another terminal:
 curl http://127.0.0.1:8765/health
 ```
 
-Set separate client tokens before starting the daemon:
+Set separate client tokens before starting the daemon. The full role table is
+in the [Build & Operations Guide](../../docs/guide.md#68-jobs).
 
 ```bash
 export WATSON_CLI_TOKEN='long-random-cli-token'
 export WATSON_TELEGRAM_TOKEN='different-long-random-telegram-token'
+export WATSON_RESEARCH_TOKEN='another-long-random-secret'
+export WATSON_WORKER_TOKEN='another-long-random-secret'
+export WATSON_METRICS_TOKEN='another-long-random-secret'
 ```
 
 Use them for control requests:
@@ -55,7 +59,7 @@ configured bearer token is present. Audit data is stored at `WATSON_DB_PATH`.
 ```bash
 curl -fsS http://127.0.0.1:8765/health
 curl -fsS http://127.0.0.1:8765/version
-curl -fsS -H "Authorization: Bearer $WATSON_CLI_TOKEN" \
+curl -fsS -H "Authorization: Bearer $WATSON_METRICS_TOKEN" \
   http://127.0.0.1:8765/metrics
 ```
 

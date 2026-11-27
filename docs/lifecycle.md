@@ -182,7 +182,7 @@ You reach the host over the tailnet or LAN, then:
 221b up
 ```
 
-Expected: `stacks 5/5`, `control up`, `health 6/6`.
+Expected: `stacks 6/6`, `control up`, `health 9/9`.
 
 ### One container died
 
@@ -226,13 +226,13 @@ sudo poweroff
 
 ```bash
 git clone <repo> && cd 221B
-221b setup                 # .env, dirs, venv, network, validate
+./bin/221b setup           # .env, dirs, venv, network, validate
 $EDITOR .env               # passwords, TAILSCALE_IP
-221b doctor
-221b install-units         # sudo: /usr/local/bin/221b and systemd units
-221b config apply          # sudo: apply BOOT_MODE
-221b up
-221b serve                 # sudo: once, tailscale serve for watsond
+./bin/221b doctor
+./bin/221b install-units       # /usr/local/bin/221b and systemd units
+./bin/221b config apply        # apply BOOT_MODE
+./bin/221b up
+./bin/221b serve               # once: tailscale serve for watsond
 ```
 
 `221b setup` refuses to overwrite an existing `.env`.
@@ -247,7 +247,7 @@ $EDITOR .env               # passwords, TAILSCALE_IP
 | `unknown stack` | `221b status`; stack names come from `deploy/manifest.yaml` |
 | `tailscale: no address` | `systemctl status tailscaled`, `tailscale status` |
 | `stacks` below total after `up` | `221b logs <stack>`, `make validate` |
-| health below 6/6 right after `up` | wait 30 s; Immich and Open WebUI are slow to answer |
+| health below 9/9 right after `up` | wait 30 s; Immich and Open WebUI are slow to answer |
 | drift warning about units | `221b config apply` |
 | drift warning about restart policy | `221b up --force` |
 | boot did nothing | `journalctl -u 221b.service -n 50` |

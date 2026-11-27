@@ -14,9 +14,9 @@ Grafana administrator password.
 From `/srv/221B`:
 
 ```bash
-sudo 221b install-units
-sudo 221b config apply
-sudo 221b up
+./bin/221b install-units
+./bin/221b config apply
+./bin/221b up
 sudo systemctl enable --now alertsbot.service
 ```
 
@@ -38,8 +38,8 @@ make health
 After pulling code changes:
 
 ```bash
-sudo 221b install-units
-sudo 221b config apply
+./bin/221b install-units
+./bin/221b config apply
 sudo systemctl restart watsond.service research-worker.service
 ```
 
