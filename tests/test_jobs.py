@@ -114,7 +114,7 @@ class JobStoreTests(unittest.TestCase):
     def test_requeue_stale_returns_abandoned_jobs(self):
         job = self.enqueue()
         jobs.claim()
-        with jobs._connect() as connection:
+        with jobs._session() as connection:
             connection.execute(
                 "UPDATE jobs SET started_at = '2020-01-01T00:00:00+00:00' WHERE id = ?",
                 (job["id"],),
@@ -128,26 +128,11 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(jobs.requeue_stale(), 0)
 
     def test_requeue_stale_can_be_limited_to_one_role(self):
-        research = self.enqueue(role="research", prompt="research")
-        build = self.enqueue(role="build", prompt="build")
-        jobs.claim(role="research")
-        jobs.claim(role="build")
-        with jobs._connect() as connection:
-            connection.execute(
-                "UPDATE jobs SET started_at = '2020-01-01T00:00:00+00:00' "
-                "WHERE id IN (?, ?)",
-                (research["id"], build["id"]),
-            )
-        self.assertEqual(jobs.requeue_stale(role="research"), 1)
-        self.assertEqual(jobs.get(research["id"])["status"], "queued")
-        self.assertEqual(jobs.get(build["id"])["status"], "running")
-
-    def test_requeue_stale_can_be_limited_to_one_role(self):
         research = self.enqueue(role="research", prompt="research work")
         build = self.enqueue(role="build", prompt="build work")
         jobs.claim(role="research")
         jobs.claim(role="build")
-        with jobs._connect() as connection:
+        with jobs._session() as connection:
             connection.execute(
                 "UPDATE jobs SET started_at = '2020-01-01T00:00:00+00:00' "
                 "WHERE id IN (?, ?)",

@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -73,11 +74,16 @@ def _connect() -> sqlite3.Connection:
     return connection
 
 
-def init() -> None:
-    """Create the table and index if they are missing."""
+@contextmanager
+def _session():
+    """Commit on success and always close the SQLite connection."""
 
-    with _connect() as connection:
-        connection.executescript(_SCHEMA)
+    connection = _connect()
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
 
 
 def _to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -111,7 +117,7 @@ def enqueue(
     validate(kind, category, prompt)
     job_id = secrets.token_hex(4)
     created = _now()
-    with _connect() as connection:
+    with _session() as connection:
         connection.execute(
             "INSERT INTO jobs (id, role, kind, category, prompt, chat_id, status, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)",
@@ -121,7 +127,7 @@ def enqueue(
 
 
 def get(job_id: str) -> dict[str, Any] | None:
-    with _connect() as connection:
+    with _session() as connection:
         row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     return _to_dict(row)
 
@@ -146,7 +152,7 @@ def list_jobs(
         query += " WHERE " + " AND ".join(filters)
     query += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
     params.append(limit)
-    with _connect() as connection:
+    with _session() as connection:
         rows = connection.execute(query, params).fetchall()
     return [dict(row) for row in rows]
 
@@ -181,7 +187,7 @@ def claim(role: str | None = None) -> dict[str, Any] | None:
 
 
 def set_progress(job_id: str, detail: str) -> dict[str, Any] | None:
-    with _connect() as connection:
+    with _session() as connection:
         connection.execute(
             "UPDATE jobs SET detail = ? WHERE id = ? AND status = 'running'",
             (detail[:500], job_id),
@@ -200,7 +206,7 @@ def finish(
 
     if status not in FINAL_STATUSES:
         raise ValueError(f"final status must be one of: {', '.join(FINAL_STATUSES)}")
-    with _connect() as connection:
+    with _session() as connection:
         connection.execute(
             "UPDATE jobs SET status = ?, detail = ?, url = ?, finished_at = ?"
             " WHERE id = ? AND status = 'running'",
@@ -213,7 +219,7 @@ def finish(
 def acknowledge(job_id: str) -> dict[str, Any] | None:
     """Mark a finished job as announced, so a restart does not repeat it."""
 
-    with _connect() as connection:
+    with _session() as connection:
         connection.execute(
             "UPDATE jobs SET notified = 1 WHERE id = ? AND status IN ('done', 'failed')",
             (job_id,),
@@ -228,7 +234,7 @@ def requeue_stale(minutes: int = STALE_MINUTES, role: str | None = None) -> int:
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat(
         timespec="seconds"
     )
-    with _connect() as connection:
+    with _session() as connection:
         query = (
             "UPDATE jobs SET status = 'queued', started_at = NULL,"
             " detail = 'requeued after a stale run'"

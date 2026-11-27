@@ -108,8 +108,6 @@ def _status_rows(name: str) -> list[dict[str, Any]]:
         parsed = json.loads(output)
         rows = parsed if isinstance(parsed, list) else [parsed]
     except json.JSONDecodeError:
-        if not output:
-            return []
         try:
             rows = [json.loads(line) for line in output.splitlines()]
         except json.JSONDecodeError as exc:
