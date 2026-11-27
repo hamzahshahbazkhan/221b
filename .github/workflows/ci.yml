@@ -36,6 +36,9 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
 
+      - name: Lifecycle CLI tests
+        run: bash tests/test_221b.sh
+
       - name: Validate manifest
         run: python scripts/manifest.py validate
 
